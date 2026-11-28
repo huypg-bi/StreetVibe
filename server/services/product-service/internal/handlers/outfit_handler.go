@@ -1,9 +1,11 @@
 package handlers
 
 import (
+	"cmp"
 	"fmt"
 	"log"
 	"net/http"
+	"sort"
 	"time"
 
 	"streetvibe/product-service/internal/aiclient"
@@ -14,7 +16,6 @@ import (
 	"streetvibe/shared/response"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -30,13 +31,12 @@ func NewOutfitHandler(db *gorm.DB, ai *aiclient.Client, secret string) *OutfitHa
 }
 
 type outfitRequest struct {
-	ProductID        string   `json:"product_id" binding:"required,uuid"`
-	AnchorColorID    string   `json:"anchor_color_id"`
 	Brands           []string `json:"brands" binding:"max=30"`
 	AllowOtherBrands bool     `json:"allow_other_brands"`
 	PriceMode        string   `json:"price_mode" binding:"required,oneof=best sale budget"`
 	Budget           float64  `json:"budget" binding:"gte=0"`
 	SportID          string   `json:"sport_id"`
+	ColorTone        string   `json:"color_tone" binding:"omitempty,oneof=any neutral accent"`
 	Gender           string   `json:"gender" binding:"required,oneof=Nam Nữ"`
 	TopSize          string   `json:"top_size" binding:"required,max=10"`
 	BottomSize       string   `json:"bottom_size" binding:"required,max=10"`
@@ -51,8 +51,8 @@ func rejectOverLimit(c *gin.Context, message string) {
 	response.Error(c, http.StatusTooManyRequests, "OUTFIT_LIMIT", message)
 }
 
-// Suggest ghép outfit quanh sản phẩm đang xem.
-// AI Service lỗi hoặc không phản hồi thì trả bộ đứng đầu theo bộ lọc, không tốn token và không trừ lượt.
+// Suggest ghép tối đa 3 bộ đúng yêu cầu của khách.
+// AI Service lỗi hoặc không phản hồi thì trả các bộ đứng đầu theo bộ lọc, không tốn token và không trừ lượt.
 func (h *OutfitHandler) Suggest(c *gin.Context) {
 	started := time.Now()
 	var req outfitRequest
@@ -66,7 +66,7 @@ func (h *OutfitHandler) Suggest(c *gin.Context) {
 	}
 	// Các header định danh do Gateway gắn từ JWT hợp lệ
 	caller := aiapi.Caller{
-		IP: clientip.From(c.Request, h.secret), ProductID: req.ProductID,
+		IP:     clientip.From(c.Request, h.secret),
 		UserID: c.GetHeader("X-User-Id"), UserEmail: c.GetHeader("X-User-Email"), UserRole: c.GetHeader("X-User-Role"),
 	}
 	check, err := h.ai.CheckOutfit(c.Request.Context(), aiapi.OutfitCheckRequest{Caller: caller})
@@ -80,22 +80,10 @@ func (h *OutfitHandler) Suggest(c *gin.Context) {
 	}
 
 	step := time.Now()
-	anchorID := uuid.MustParse(req.ProductID)
 	var products []models.Product
 	if err := h.db.Preload("Category.Parent").Preload("Sport").Preload("Variants.Color").Preload("Variants.Size").
 		Where("status = ?", "APPROVED").Find(&products).Error; err != nil {
 		response.InternalError(c, "Không thể tải sản phẩm để ghép outfit")
-		return
-	}
-	var anchor *models.Product
-	for i := range products {
-		if products[i].ID == anchorID {
-			anchor = &products[i]
-			break
-		}
-	}
-	if anchor == nil {
-		response.NotFound(c, "Sản phẩm không còn bán")
 		return
 	}
 	steps := []aiapi.TraceStep{{
@@ -103,12 +91,12 @@ func (h *OutfitHandler) Suggest(c *gin.Context) {
 	}}
 
 	step = time.Now()
-	result := outfit.Build(products, *anchor, outfit.Preferences{
+	sport := h.sportName(req.SportID)
+	result := outfit.Build(products, outfit.Preferences{
 		Gender: req.Gender, TopSize: req.TopSize, BottomSize: req.BottomSize, ShoeSize: req.ShoeSize,
 		Brands: req.Brands, AllowOtherBrands: req.AllowOtherBrands,
-		PriceMode: req.PriceMode, Budget: req.Budget, SportID: req.SportID,
-		IncludeSocks: req.IncludeSocks, IncludeAccessory: req.IncludeAccessory,
-		AnchorColorID: req.AnchorColorID,
+		PriceMode: req.PriceMode, Budget: req.Budget, SportID: req.SportID, SportName: sport,
+		IncludeSocks: req.IncludeSocks, IncludeAccessory: req.IncludeAccessory, ColorTone: req.ColorTone,
 	})
 	data := gin.H{
 		"status": result.Status, "message": result.Message,
@@ -124,14 +112,18 @@ func (h *OutfitHandler) Suggest(c *gin.Context) {
 	}
 	steps = append(steps, aiapi.TraceStep{
 		Name: "Lọc và ghép bộ", Status: "ok",
-		Detail: fmt.Sprintf("%d bộ ứng viên, kiểu giá %s", len(result.Candidates), req.PriceMode), Ms: millisSince(step),
+		Detail: fmt.Sprintf("%d bộ ứng viên, cần chọn %d, kiểu giá %s, tông màu %s",
+			len(result.Candidates), len(result.Positions), req.PriceMode, cmp.Or(req.ColorTone, outfit.ToneAny)),
+		Ms: millisSince(step),
 	})
 
-	index, reason, source := 0, "", "rule"
+	candidates := toCandidates(result.Candidates)
+	var picks []aiapi.Pick
+	source := "rule"
 	if aiAvailable {
 		choice, err := h.ai.ChooseOutfit(c.Request.Context(), aiapi.OutfitChooseRequest{
-			Caller: caller, Gender: req.Gender, Sport: h.sportName(req.SportID),
-			Candidates: toCandidates(result.Candidates), Terms: h.knownTerms(),
+			Caller: caller, Gender: req.Gender, Sport: sport,
+			Candidates: candidates, Positions: result.Positions, Terms: h.knownTerms(),
 			Steps: steps, ElapsedMs: millisSince(started),
 		})
 		switch {
@@ -140,13 +132,24 @@ func (h *OutfitHandler) Suggest(c *gin.Context) {
 		case choice.LimitReached:
 			rejectOverLimit(c, choice.Message)
 			return
-		case choice.Index >= 0 && choice.Index < len(result.Candidates):
-			index, reason, source = choice.Index, choice.Reason, choice.Source
+		default:
+			picks, source = choice.Picks, choice.Source
 			data["trace_id"], data["quota"] = choice.TraceID, choice.Quota
 		}
 	}
 
-	data["outfit"], data["reason"], data["source"] = result.Candidates[index], reason, source
+	// Luôn kiểm tra lại: mỗi vị trí đúng nhóm ưu tiên và không trùng sản phẩm
+	var outfits []outfit.Outfit
+	for _, pick := range aiapi.Resolve(candidates, result.Positions, picks) {
+		entry := result.Candidates[pick.Index]
+		entry.Reason = pick.Reason
+		outfits = append(outfits, entry)
+	}
+	if req.PriceMode == outfit.PriceBest {
+		sort.SliceStable(outfits, func(i, j int) bool { return outfits[i].Total < outfits[j].Total })
+	}
+
+	data["outfits"], data["source"] = outfits, source
 	response.Success(c, http.StatusOK, "Đã xử lý yêu cầu ghép outfit", data)
 }
 
@@ -154,6 +157,7 @@ func (h *OutfitHandler) Suggest(c *gin.Context) {
 func toCandidates(outfits []outfit.Outfit) []aiapi.Candidate {
 	candidates := make([]aiapi.Candidate, len(outfits))
 	for i, entry := range outfits {
+		candidates[i].Set = entry.Set
 		for _, item := range entry.Items {
 			candidates[i].Items = append(candidates[i].Items, aiapi.Item{
 				Slot: string(item.Slot), Name: item.Name, Brand: item.Brand, Color: item.Color, Sport: item.Sport,

@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Filter } from "lucide-react";
+import { ArrowLeft, ArrowRight, Filter } from "lucide-react";
 import { getBrands, getCategories, getProductsPage } from "../api/productsApi";
 import { getAttributes } from "../../../shared/api/marketplaceApi";
 import { filterSizesByFootwear, getProductCategoryOptions, sortSizeNames } from "../utils/categoryHierarchy";
 import AtelierProductCard from "../components/AtelierProductCard";
 import CatalogSizeSlider from "../components/CatalogSizeSlider";
+import OutfitBuilder from "../components/OutfitBuilder";
 import "../styles/atelierBrutal.css";
 import { toast } from "../../../shared/utils/toast";
 
@@ -133,21 +134,14 @@ export default function BestSellerPage() {
     }, []);
 
     return (
-        <main className="atelier-catalog-page">
-            {/* ================= 1. HEADER & INVENTORY RATIO ================= */}
+        <main className="atelier-catalog-page page-frames">
+            {/* ================= 1. HEADER & TẠO OUTFIT ================= */}
             <div className="catalog-header-bar">
                 <div>
                     <span className="mono-spec" style={{ color: "#d32f2f" }}>[ARCHIVAL REPOSITORY // V1]</span>
                     <h1>NEW DROPS // COLLECTION 2026</h1>
                 </div>
-                <div style={{ textAlign: "right" }}>
-                    <div className="mono-spec" style={{ fontWeight: "700" }}>
-                        INVENTORY RATIO: 48 UNITS AVAILABLE / 84.2% ARCHIVE RATE
-                    </div>
-                    <div style={{ width: "240px", height: "4px", background: "#eee", marginTop: "6px", border: "1px solid #000" }}>
-                        <div style={{ width: "84.2%", height: "100%", background: "#000" }} />
-                    </div>
-                </div>
+                <OutfitBuilder brand={selectedBrand} sportId={selectedSport} />
             </div>
 
             {/* ================= 2. TWO-COLUMN SPEC FILTER MATRIX & PRODUCT GRID ================= */}
@@ -298,7 +292,7 @@ export default function BestSellerPage() {
                                 onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
                                 disabled={currentPage === 1 || productsLoading}
                             >
-                                &larr; TRƯỚC
+                                <ArrowLeft size={18} /> TRƯỚC
                             </button>
                             <button
                                 type="button"
@@ -306,7 +300,7 @@ export default function BestSellerPage() {
                                 onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
                                 disabled={currentPage >= totalPages || productsLoading}
                             >
-                                TIẾP THEO &rarr;
+                                TIẾP THEO <ArrowRight size={18} />
                             </button>
                         </div>
                     </div>

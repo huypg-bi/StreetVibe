@@ -69,6 +69,12 @@ export async function getProductDetail(id) {
     };
 }
 
+// Một sản phẩm đang bán, không kèm đánh giá
+export async function getProduct(id) {
+    const res = await apiClient.get(`/products/${id}`);
+    return normalizeProduct(res.data?.data);
+}
+
 // ============================================
 // CATEGORIES API
 // ============================================

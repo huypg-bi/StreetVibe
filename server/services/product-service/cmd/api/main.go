@@ -3,6 +3,7 @@ package main
 import (
 	"log"
 	"net/http"
+	"net/url"
 
 	"streetvibe/product-service/internal/aiclient"
 	"streetvibe/product-service/internal/config"
@@ -31,18 +32,25 @@ func main() {
 	var prodHandler *handlers.ProductHandler
 	var marketplaceHandler *handlers.MarketplaceHandler
 	var outfitHandler *handlers.OutfitHandler
+	var moderationHandler *handlers.ModerationHandler
 
 	if db != nil {
 		catRepo := repositories.NewCategoryRepository(db)
 		prodRepo := repositories.NewProductRepository(db)
 
 		catService := services.NewCategoryService(catRepo)
-		prodService := services.NewProductService(prodRepo, catRepo)
+		prodService := services.NewProductService(prodRepo)
 
 		catHandler = handlers.NewCategoryHandler(catService)
 		prodHandler = handlers.NewProductHandler(prodService)
 		marketplaceHandler = handlers.NewMarketplaceHandler(db, cfg.JWTSecret)
-		outfitHandler = handlers.NewOutfitHandler(db, aiclient.New(cfg.AIServiceURL, cfg.JWTSecret), cfg.JWTSecret)
+		aiService := aiclient.New(cfg.AIServiceURL, cfg.JWTSecret)
+		outfitHandler = handlers.NewOutfitHandler(db, aiService, cfg.JWTSecret)
+		publicHost := ""
+		if parsed, err := url.Parse(cfg.PublicBaseURL); err == nil {
+			publicHost = parsed.Host
+		}
+		moderationHandler = handlers.NewModerationHandler(db, aiService, cfg.MediaServiceURL, []string{publicHost, "localhost:8080"}, cfg.JWTSecret)
 	}
 
 	// Router
@@ -92,15 +100,14 @@ func main() {
 				prodRoutes.GET("/best-seller", prodHandler.GetBestSellers)
 				prodRoutes.GET("/trending", marketplaceHandler.GetTrending)
 				prodRoutes.GET("/:id", prodHandler.GetDetail)
-				prodRoutes.POST("", middleware.AdminMiddleware(cfg), prodHandler.Create)
-				prodRoutes.PUT("/:id", middleware.AdminMiddleware(cfg), prodHandler.Update)
-				prodRoutes.DELETE("/:id", middleware.AdminMiddleware(cfg), prodHandler.Delete)
 			}
 
 			// Marketplace / Supplier / Admin foundation
 			marketplaceRoutes := v1.Group("/marketplace")
 			if marketplaceHandler != nil {
 				marketplaceRoutes.GET("/attributes", marketplaceHandler.ListAttributes)
+				marketplaceRoutes.GET("/currency", marketplaceHandler.GetCurrency)
+				marketplaceRoutes.PUT("/admin/currency", middleware.AdminMiddleware(cfg), marketplaceHandler.UpdateCurrency)
 				marketplaceRoutes.POST("/sizes", middleware.AdminMiddleware(cfg), marketplaceHandler.CreateSize)
 				marketplaceRoutes.PUT("/sizes/:id", middleware.AdminMiddleware(cfg), marketplaceHandler.UpdateSize)
 				marketplaceRoutes.DELETE("/sizes/:id", middleware.AdminMiddleware(cfg), marketplaceHandler.DeleteSize)
@@ -113,12 +120,12 @@ func main() {
 				marketplaceRoutes.PUT("/suppliers/:id", middleware.AdminMiddleware(cfg), marketplaceHandler.AdminUpdateSupplier)
 				marketplaceRoutes.GET("/admin/products", middleware.AdminMiddleware(cfg), marketplaceHandler.AdminListProducts)
 				marketplaceRoutes.GET("/admin/inventory", middleware.AdminMiddleware(cfg), marketplaceHandler.AdminInventory)
-				marketplaceRoutes.POST("/admin/products/:id/moderate", middleware.AdminMiddleware(cfg), marketplaceHandler.ModerateProduct)
+				marketplaceRoutes.POST("/admin/products/:id/moderate", middleware.AdminMiddleware(cfg), moderationHandler.Decide)
+				marketplaceRoutes.DELETE("/admin/products/:id", middleware.AdminMiddleware(cfg), moderationHandler.Delete)
+				marketplaceRoutes.POST("/admin/moderation/run", middleware.AdminMiddleware(cfg), moderationHandler.Run)
+				marketplaceRoutes.GET("/admin/moderation/job", middleware.AdminMiddleware(cfg), moderationHandler.Job)
+				marketplaceRoutes.POST("/admin/moderation/cancel", middleware.AdminMiddleware(cfg), moderationHandler.Cancel)
 				marketplaceRoutes.GET("/admin/dashboard", middleware.AdminMiddleware(cfg), marketplaceHandler.AdminDashboard)
-				marketplaceRoutes.PUT("/admin/products/:id/discount", middleware.AdminMiddleware(cfg), marketplaceHandler.UpdateAdminDiscount)
-				marketplaceRoutes.POST("/admin/products/:id/variants", middleware.AdminMiddleware(cfg), marketplaceHandler.CreateAdminProductVariant)
-				marketplaceRoutes.PUT("/admin/products/:id/variants", middleware.AdminMiddleware(cfg), marketplaceHandler.SyncAdminProductVariants)
-				marketplaceRoutes.PUT("/admin/variants/:variant_id/stock", middleware.AdminMiddleware(cfg), marketplaceHandler.UpdateAdminVariantStock)
 				marketplaceRoutes.POST("/admin/payouts", middleware.AdminMiddleware(cfg), marketplaceHandler.AdminCreatePayout)
 				marketplaceRoutes.POST("/admin/payouts/:id/paid", middleware.AdminMiddleware(cfg), marketplaceHandler.AdminMarkPayoutPaid)
 				marketplaceRoutes.POST("/internal/checkout", marketplaceHandler.InternalReserveCheckout)

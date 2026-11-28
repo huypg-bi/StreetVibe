@@ -10,8 +10,9 @@
   position: sticky;
   top: 0;
   z-index: 100;
-  background: var(--surface-white);
-  border-bottom: var(--border-black);
+  /* Cùng màu nền trang để nội dung cuộn qua không lộ ở khoảng hở */
+  background: var(--surface-main);
+  padding-bottom: var(--frame-gap);
 }
 
 .atelier-ticker {
@@ -55,6 +56,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  margin: var(--frame-gap) var(--page-gutter) 0;
+  border: var(--border-black);
+  background: var(--surface-white);
   padding: 0 24px;
   height: 64px;
 }
@@ -137,6 +141,16 @@
   color: var(--text-inverse);
 }
 
+.atelier-action-btn.supplier {
+  border-color: #1d4ed8;
+  color: #1d4ed8;
+}
+
+.atelier-action-btn.supplier:hover {
+  background: #1d4ed8;
+  color: var(--text-inverse);
+}
+
 .header-member-account {
   display: inline-flex;
   align-items: center;
@@ -172,7 +186,7 @@
    -------------------------------------------------------------------------- */
 .atelier-hero {
   position: relative;
-  border-bottom: var(--border-black);
+  border: var(--border-black);
   background: var(--surface-dim);
   overflow: hidden;
   display: grid;
@@ -288,17 +302,12 @@
    3. TRENDING DROPS GRID (4 COLUMNS BRUTALIST)
    -------------------------------------------------------------------------- */
 .section-dossier-header {
-  margin: 0 24px 14px;
   padding: 22px 24px;
   background: var(--surface-white);
   border: var(--border-black);
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
-}
-
-.trending-dossier-header {
-  margin-top: 24px;
 }
 
 .section-dossier-header h2 {
@@ -317,8 +326,7 @@
 .atelier-product-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 16px;
-  padding: 16px 24px;
+  gap: var(--frame-gap);
   background: transparent;
 }
 
@@ -340,7 +348,7 @@
 
 .catalog-pagination-controls .btn-brutal,
 .catalog-pagination-controls .btn-brutal-outline {
-  gap: 4px;
+  gap: 8px;
   min-height: 30px;
   padding: 4px 10px;
   font-size: 10px;
@@ -513,96 +521,6 @@
 }
 
 /* --------------------------------------------------------------------------
-   4. CATALOG & MANIFESTO SECTION
-   -------------------------------------------------------------------------- */
-.atelier-manifesto-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-  margin: 0 24px 28px;
-  background: transparent;
-}
-
-.manifesto-craft-box {
-  padding: 56px 48px;
-  border: var(--border-black);
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-}
-
-.manifesto-craft-box h3 {
-  font-size: 32px;
-  font-weight: 800;
-  text-transform: uppercase;
-  line-height: 1.1;
-  margin-bottom: 20px;
-}
-
-.manifesto-spec-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  margin-top: 32px;
-}
-
-.manifesto-spec-table th,
-.manifesto-spec-table td {
-  padding: 12px 14px;
-  border: var(--border-subtle);
-  text-align: left;
-}
-
-.manifesto-spec-table th {
-  background: var(--surface-dim);
-  font-weight: 700;
-  text-transform: uppercase;
-  font-size: 11px;
-}
-
-.manifesto-categories-box {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  grid-template-rows: 1fr 1fr;
-  gap: 12px;
-  background: transparent;
-}
-
-.category-spec-cell {
-  background: var(--surface-white);
-  border: var(--border-concrete);
-  padding: 32px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  transition: all 0.2s ease;
-}
-
-.category-spec-cell:hover {
-  background: var(--surface-dim);
-}
-
-.category-spec-cell .cat-code {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-muted);
-}
-
-.category-spec-cell h4 {
-  font-size: 20px;
-  font-weight: 800;
-  text-transform: uppercase;
-  margin: 12px 0 6px;
-}
-
-.category-spec-cell p {
-  font-size: 13px;
-  color: var(--text-secondary);
-  margin-bottom: 20px;
-}
-
-/* --------------------------------------------------------------------------
    6. ATELIER BRUTAL FOOTER
    -------------------------------------------------------------------------- */
 .atelier-footer {
@@ -614,8 +532,9 @@
 .footer-early-access {
   display: grid;
   grid-template-columns: 1fr 1fr;
+  margin: 0 var(--page-gutter) var(--frame-gap);
   padding: 48px;
-  border-bottom: var(--border-black);
+  border: var(--border-black);
   background: var(--surface-dim);
   align-items: center;
   gap: 32px;
@@ -707,7 +626,7 @@
    -------------------------------------------------------------------------- */
 .catalog-header-bar {
   background: var(--surface-white);
-  border-bottom: var(--border-black);
+  border: var(--border-black);
   padding: 28px 32px;
   display: flex;
   justify-content: space-between;
@@ -724,15 +643,19 @@
 .catalog-spec-layout {
   display: grid;
   grid-template-columns: 280px 1fr;
-  border-bottom: var(--border-black);
-  background: var(--surface-white);
+  gap: var(--frame-gap);
 }
 
 /* Cột kết quả cao bằng cột lọc, thanh phân trang luôn nằm ở đáy */
 .catalog-results {
   display: flex;
   flex-direction: column;
+  border: var(--border-black);
   background: var(--surface-white);
+}
+
+.catalog-results .atelier-product-grid {
+  padding: 16px;
 }
 
 .catalog-results .catalog-pagination {
@@ -740,7 +663,7 @@
 }
 
 .spec-filter-sidebar {
-  border-right: var(--border-black);
+  border: var(--border-black);
   padding: 24px;
   background: var(--surface-dim);
   display: flex;
@@ -951,7 +874,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border-bottom: var(--border-black);
+  border: var(--border-black);
 }
 
 /* Nền banner màu đen nên khi tô đen cần viền trắng */
@@ -990,14 +913,27 @@
 /* --------------------------------------------------------------------------
    8. PRODUCT DETAIL PAGE (PDP) & SIZE CALCULATOR MODAL
    -------------------------------------------------------------------------- */
+.pdp-breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  border: var(--border-black);
+  background: var(--surface-white);
+  padding: 14px 24px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.pdp-breadcrumb a,
+.pdp-breadcrumb strong {
+  color: #000;
+}
+
 .pdp-atelier-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(360px, 0.82fr);
-  gap: 24px;
-  max-width: 1440px;
-  margin: 0 auto;
-  padding: 12px 32px;
-  background: #fff;
+  gap: var(--frame-gap);
 }
 
 .pdp-gallery-column {
@@ -1006,7 +942,8 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  background: transparent;
+  border: var(--border-black);
+  background: var(--surface-white);
 }
 
 .pdp-main-image-frame {
@@ -1060,7 +997,6 @@
 .pdp-spec-column {
   min-width: 0;
   align-self: stretch;
-  margin-block: 16px;
   border: var(--border-black);
   padding: 16px;
   background: #fff;
@@ -1355,68 +1291,18 @@ button.pdp-color-swatch {
   font-weight: 700;
 }
 
-/* Complete The Fit Section */
-.complete-fit-section {
-  border-bottom: var(--border-black);
-  padding: 48px 32px;
-  background: var(--surface-dim);
-}
-
-.complete-fit-wrapper {
-  display: grid;
-  grid-template-columns: 2fr 1fr;
-  gap: 32px;
-  background: var(--surface-white);
-  border: var(--border-black);
-  padding: 32px;
-}
-
-.bundle-items-row {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 16px;
-}
-
-.bundle-item-box {
-  border: var(--border-subtle);
-  padding: 14px;
-  text-align: center;
-  background: var(--surface-white);
-}
-
-.bundle-item-box img {
-  width: 100%;
-  aspect-ratio: 1/1;
-  object-fit: contain;
-  margin-bottom: 8px;
-}
-
-.bundle-item-box h6 {
-  font-size: 12px;
-  font-weight: 700;
-  text-transform: uppercase;
-  margin-bottom: 4px;
-}
-
-.bundle-item-box span {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-secondary);
-}
-
 /* --------------------------------------------------------------------------
    9. ALL-IN-ONE CART & CHECKOUT (BRUTALIST MONOSPACE)
    -------------------------------------------------------------------------- */
 .atelier-checkout-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  border-bottom: var(--border-black);
-  background: var(--surface-white);
+  gap: var(--frame-gap);
 }
 
 .reservation-tray-col {
   padding: 48px;
-  border-right: var(--border-black);
+  border: var(--border-black);
   display: flex;
   flex-direction: column;
   gap: 28px;
@@ -1521,6 +1407,7 @@ button.pdp-color-swatch {
 }
 
 .checkout-payment-col {
+  border: var(--border-black);
   padding: 48px;
   background: var(--surface-dim);
   display: flex;
@@ -1749,38 +1636,22 @@ button.pdp-color-swatch {
   .atelier-product-grid {
     grid-template-columns: repeat(2, 1fr);
   }
-  .atelier-manifesto-grid {
-    grid-template-columns: 1fr;
-  }
-  .manifesto-craft-box {
-    border: var(--border-black);
-  }
   .catalog-spec-layout {
     grid-template-columns: 1fr;
   }
-  .spec-filter-sidebar {
-    border-right: none;
-    border-bottom: var(--border-black);
-  }
   .pdp-atelier-layout {
     grid-template-columns: 1fr;
-    padding: 16px;
   }
   .pdp-gallery-column {
     padding: 16px;
   }
   .pdp-spec-column {
     align-self: start;
-    margin-block: 0;
     padding: 24px;
     justify-content: flex-start;
   }
   .atelier-checkout-grid {
     grid-template-columns: 1fr;
-  }
-  .reservation-tray-col {
-    border-right: none;
-    border-bottom: var(--border-black);
   }
   .footer-system-grid {
     grid-template-columns: 1fr 1fr;
@@ -1789,17 +1660,13 @@ button.pdp-color-swatch {
 
 @media (max-width: 640px) {
   .section-dossier-header {
-    margin-right: 14px;
-    margin-left: 14px;
     padding: 16px;
-  }
-  .trending-dossier-header {
-    margin-top: 16px;
   }
   .atelier-product-grid {
     grid-template-columns: 1fr;
-    gap: 12px;
-    padding: 12px 14px;
+  }
+  .catalog-results .atelier-product-grid {
+    padding: 12px;
   }
   .catalog-pagination {
     flex-wrap: wrap;
@@ -1810,16 +1677,6 @@ button.pdp-color-swatch {
   }
   .catalog-pagination-controls button {
     flex: 1;
-  }
-  .atelier-manifesto-grid {
-    gap: 12px;
-    margin-right: 14px;
-    margin-left: 14px;
-  }
-  .manifesto-categories-box {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto;
-    gap: 12px;
   }
   .footer-early-access {
     grid-template-columns: 1fr;

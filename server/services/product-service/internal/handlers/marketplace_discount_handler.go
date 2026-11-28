@@ -67,11 +67,3 @@ func (h *MarketplaceHandler) UpdateSupplierDiscount(c *gin.Context) {
 	}
 	h.setDiscount(c, product)
 }
-
-func (h *MarketplaceHandler) UpdateAdminDiscount(c *gin.Context) {
-	product, ok := h.adminProduct(c)
-	if !ok {
-		return
-	}
-	h.setDiscount(c, product)
-}

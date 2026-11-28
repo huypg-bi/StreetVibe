@@ -58,5 +58,9 @@ func ConnectDB(cfg *config.Config) (*gorm.DB, error) {
 		return nil, fmt.Errorf("migration failed: %w", err)
 	}
 	log.Println("AI database connected and migrated successfully!")
+	// Bản cũ bắt số phiên bản prompt duy nhất trên toàn bảng; nay mỗi tính năng đánh số riêng
+	if err := db.Exec("DROP INDEX IF EXISTS idx_ai_prompts_version").Error; err != nil {
+		return nil, fmt.Errorf("prompt index migration failed: %w", err)
+	}
 	return db, nil
 }

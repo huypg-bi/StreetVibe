@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -137,13 +138,29 @@ func (t *tracer) add(name, status, detail string) {
 	t.last = now
 }
 
-// Choose (nội bộ) giữ một lượt, chọn một bộ bằng AI và ghi nhật ký.
-// AI lỗi, bị tắt hoặc hết ngân sách thì trả bộ đầu tiên với nguồn "rule".
+// validPositions: mọi chỉ số được phép chọn phải trỏ vào một bộ có thật.
+func validPositions(req aiapi.OutfitChooseRequest) bool {
+	for _, position := range req.Positions {
+		for _, index := range position {
+			if index < 0 || index >= len(req.Candidates) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// Choose (nội bộ) giữ một lượt, chọn các bộ bằng AI và ghi nhật ký.
+// AI lỗi, bị tắt hoặc hết ngân sách thì trả các bộ đứng đầu với nguồn "rule".
 func (h *OutfitHandler) Choose(c *gin.Context) {
 	started := time.Now()
 	var req aiapi.OutfitChooseRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Yêu cầu nội bộ không hợp lệ", err.Error())
+		return
+	}
+	if !validPositions(req) {
+		response.BadRequest(c, "Yêu cầu nội bộ không hợp lệ", "positions ngoài phạm vi candidates")
 		return
 	}
 	settings, _, ok := h.state(c, req.Caller.IP)
@@ -168,7 +185,7 @@ func (h *OutfitHandler) Choose(c *gin.Context) {
 	}
 	trace.add("Giữ lượt theo IP", "ok", fmt.Sprintf("Lượt %d/%d", used, settings.OutfitLimit))
 
-	index, reason := h.askStylist(c, &entry, trace, settings, req)
+	picks := h.askStylist(c, &entry, trace, settings, req)
 
 	// Không gọi được model và không tốn token thì không trừ lượt của khách
 	if entry.Source == "rule" && entry.PromptTokens+entry.CompletionTokens == 0 {
@@ -182,25 +199,26 @@ func (h *OutfitHandler) Choose(c *gin.Context) {
 	}
 
 	response.Success(c, http.StatusOK, "Đã chọn outfit", aiapi.OutfitChooseResponse{
-		Index: index, Reason: reason, Source: entry.Source, TraceID: entry.ID.String(), Quota: newQuota(settings, used),
+		Picks: picks, Source: entry.Source, TraceID: entry.ID.String(), Quota: newQuota(settings, used),
 	})
 }
 
-// askStylist chọn một bộ bằng AI (hoặc cache) và ghi đủ chi phí, hiệu năng, chất lượng vào entry.
+// askStylist chọn các bộ bằng AI (hoặc cache) và ghi đủ chi phí, hiệu năng, chất lượng vào entry.
 func (h *OutfitHandler) askStylist(
 	c *gin.Context, entry *models.AILog, trace *tracer, settings models.AISettings, req aiapi.OutfitChooseRequest,
-) (int, string) {
+) []aiapi.Pick {
 	entry.Source = "rule"
+	byRule := func() []aiapi.Pick { return aiapi.Resolve(req.Candidates, req.Positions, nil) }
 
-	prompt, err := h.ai.ActivePrompt()
+	prompt, err := h.ai.ActivePrompt(ai.FeatureOutfit)
 	if err != nil {
 		entry.Status, entry.ErrorType, entry.ErrorMessage = models.AIStatusFailed, "config", err.Error()
 		trace.add("Tải prompt", "warn", err.Error())
-		return 0, ""
+		return byRule()
 	}
 	entry.PromptVersion = prompt.Version
 	input := llm.Input{
-		Gender: req.Gender, Sport: req.Sport, Candidates: req.Candidates,
+		Gender: req.Gender, Sport: req.Sport, Candidates: req.Candidates, Positions: req.Positions,
 		SystemPrompt: prompt.Content, Models: []string{settings.Model, settings.FallbackModel},
 	}
 	entry.Question, _ = llm.Question(input)
@@ -213,16 +231,16 @@ func (h *OutfitHandler) askStylist(
 	} else {
 		trace.add("Bộ nhớ đệm", "ok", "Chưa có trong cache")
 
-		block := func(code, message string) (int, string) {
+		block := func(code, message string) []aiapi.Pick {
 			entry.Status, entry.ErrorType, entry.ErrorMessage = models.AIStatusBlocked, code, message
 			trace.add("Kiểm tra hạn mức", "warn", message)
-			return 0, ""
+			return byRule()
 		}
-		spending, err := h.ai.Spending()
+		spending, err := h.ai.Spending(ai.FeatureOutfit)
 		if err != nil {
 			return block("config", "Không đọc được chi phí đã dùng")
 		}
-		if code, message := ai.BudgetBlock(settings, spending); code != "" {
+		if code, message := ai.BudgetBlock(settings, spending, ai.FeatureOutfit); code != "" {
 			return block(code, message)
 		}
 		if !h.stylist.Configured() {
@@ -234,30 +252,46 @@ func (h *OutfitHandler) askStylist(
 		trace.add("Kiểm tra hạn mức", "ok", "Còn trong ngân sách và giới hạn tốc độ")
 
 		choice, err = h.stylist.Choose(c.Request.Context(), input)
-		h.record(entry, trace, settings, choice.Attempts)
+		record(entry, trace, settings, choice.Attempts)
 		if err != nil {
 			log.Printf("Outfit: dùng kết quả theo bộ lọc vì AI không phản hồi: %v", err)
 			entry.Status, entry.ErrorMessage = models.AIStatusFailed, err.Error()
 			if n := len(choice.Attempts); n > 0 {
 				entry.ErrorType = choice.Attempts[n-1].Outcome
 			}
-			return 0, ""
+			return byRule()
 		}
 		entry.Source = "ai"
 	}
 
-	entry.Status, entry.Model, entry.Reason = models.AIStatusSuccess, choice.Model, choice.Reason
-	entry.Flags = ai.CheckReason(choice.Reason, req.Candidates[choice.Index], req.Sport, req.Terms)
+	entry.Status, entry.Model = models.AIStatusSuccess, choice.Model
+	picks := aiapi.Resolve(req.Candidates, req.Positions, choice.Picks)
+	reasons, replaced := []string{}, 0
+	for i, pick := range picks {
+		// Chỉ chấm chất lượng lời giải thích của những bộ AI thật sự chọn
+		if !slices.Contains(choice.Picks, pick) {
+			replaced++
+			continue
+		}
+		reasons = append(reasons, fmt.Sprintf("Bộ %d: %s", i+1, pick.Reason))
+		for _, flag := range ai.CheckReason(pick.Reason, req.Candidates[pick.Index], req.Sport, req.Terms) {
+			entry.Flags = append(entry.Flags, fmt.Sprintf("Bộ %d: %s", i+1, flag))
+		}
+	}
+	entry.Reason = strings.Join(reasons, " ")
+	if replaced > 0 {
+		trace.add("Kiểm tra lựa chọn", "warn", fmt.Sprintf("AI chọn trùng %d bộ, thay bằng bộ kế tiếp", replaced))
+	}
 	if len(entry.Flags) == 0 {
 		trace.add("Kiểm tra chất lượng", "ok", "Không phát hiện chi tiết ngoài dữ liệu")
 	} else {
 		trace.add("Kiểm tra chất lượng", "warn", strings.Join(entry.Flags, "; "))
 	}
-	return choice.Index, choice.Reason
+	return picks
 }
 
 // record cộng token, chi phí, thời gian của mọi lần gọi model, kể cả lần thất bại.
-func (h *OutfitHandler) record(entry *models.AILog, trace *tracer, settings models.AISettings, attempts []llm.Attempt) {
+func record(entry *models.AILog, trace *tracer, settings models.AISettings, attempts []llm.Attempt) {
 	for i, attempt := range attempts {
 		usage := attempt.Usage
 		entry.Attempts++

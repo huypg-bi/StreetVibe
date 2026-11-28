@@ -25,12 +25,6 @@ export const deleteSupplierProduct = async (productId) =>
     unwrap(await apiClient.delete(`/marketplace/supplier/products/${productId}`));
 export const updateSupplierDiscount = async (productId, payload) =>
     unwrap(await apiClient.put(`/marketplace/supplier/products/${productId}/discount`, payload));
-export const updateAdminDiscount = async (productId, payload) =>
-    unwrap(await apiClient.put(`/marketplace/admin/products/${productId}/discount`, payload));
-export const syncAdminProductVariants = async (productId, changes) =>
-    unwrap(await apiClient.put(`/marketplace/admin/products/${productId}/variants`, changes));
-export const updateAdminVariantStock = async (variantId, stockQuantity) =>
-    unwrap(await apiClient.put(`/marketplace/admin/variants/${variantId}/stock`, { stock_quantity: Number(stockQuantity) }));
 export const syncSupplierProductVariants = async (productId, changes) =>
     unwrap(await apiClient.put(`/marketplace/supplier/products/${productId}/variants`, changes));
 export const getSupplierInventory = async (params = {}) =>
@@ -53,6 +47,10 @@ export const getAdminInventory = async (params = {}) =>
     unwrap(await apiClient.get("/marketplace/admin/inventory", { params }));
 export const moderateProduct = async (id, status, reason = "") =>
     unwrap(await apiClient.post(`/marketplace/admin/products/${id}/moderate`, { status, reason }));
+export const deleteModeratedProduct = async (id) => unwrap(await apiClient.delete(`/marketplace/admin/products/${id}`));
+export const runModeration = async () => unwrap(await apiClient.post("/marketplace/admin/moderation/run"));
+export const getModerationJob = async () => unwrap(await apiClient.get("/marketplace/admin/moderation/job"));
+export const cancelModeration = async () => unwrap(await apiClient.post("/marketplace/admin/moderation/cancel"));
 export const getAdminDashboard = async () => unwrap(await apiClient.get("/marketplace/admin/dashboard"));
 export const createPayout = async (payload) => unwrap(await apiClient.post("/marketplace/admin/payouts", payload));
 export const markPayoutPaid = async (id, transactionNote = "") =>

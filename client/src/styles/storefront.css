@@ -1559,45 +1559,12 @@
   color: #777a72;
 }
 
-.shop-page {
-  min-height: 55vh;
-  padding: 50px 24px 85px;
-}
-.shop-page-container {
-  width: min(1000px, 100%);
-  margin: auto;
-}
-.shop-page-title {
-  margin: 0 0 26px;
-  font-size: 34px;
-  font-weight: 600;
-  letter-spacing: -0.06em;
-  text-align: left;
-}
 
-.cart-container,
-.wishlist-container {
+.cart-container {
   background: #fff;
   box-shadow: 0 10px 35px rgba(24, 26, 22, 0.0352941176);
 }
 
-.shop-empty-state {
-  padding: 65px 20px;
-  color: #777a72;
-  font-size: 12px;
-  text-align: center;
-}
-.shop-empty-state p {
-  margin: 0 0 16px;
-}
-.shop-empty-state a {
-  display: inline-block;
-  padding: 12px 18px;
-  background: #181a16;
-  color: #fff;
-  font-size: 10px;
-  text-decoration: none;
-}
 
 .cart-item {
   display: grid;
@@ -1678,53 +1645,7 @@
   font-weight: 700;
 }
 
-.wishlist-container {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-  padding: 18px;
-}
 
-.wishlist-card {
-  overflow: hidden;
-  background: #fbfaf6;
-}
-.wishlist-card-image {
-  aspect-ratio: 1;
-  background: #f0efe9;
-  cursor: pointer;
-}
-.wishlist-card-image img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.wishlist-card-info {
-  padding: 13px;
-}
-.wishlist-card-info h4 {
-  margin: 0 0 8px;
-  font-size: 10px;
-  cursor: pointer;
-}
-.wishlist-card-info .price {
-  margin-bottom: 11px;
-  font-size: 11px;
-  font-weight: 700;
-}
-.wishlist-card-info .wishlist-remove-btn {
-  width: 100%;
-  padding: 9px;
-  border: 1px solid #d32f2f;
-  background: #fff;
-  color: #d32f2f;
-  cursor: pointer;
-  font-size: 9px;
-}
-.wishlist-card-info .wishlist-remove-btn:hover {
-  background: #d32f2f;
-  color: #fff;
-}
 
 .contact-section {
   padding: 35px 24px 80px;
@@ -2142,12 +2063,6 @@
     grid-template-columns: repeat(2, 1fr);
     gap: 20px 12px;
   }
-  .shop-page {
-    padding: 35px 17px 55px;
-  }
-  .shop-page-title {
-    font-size: 29px;
-  }
   .cart-item {
     grid-template-columns: 66px 1fr auto;
     gap: 10px;
@@ -2173,11 +2088,6 @@
   .cart-item-remove {
     grid-column: 3;
     grid-row: 2;
-  }
-  .wishlist-container {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 9px;
-    padding: 10px;
   }
   .contact-section {
     padding: 15px 18px 50px;

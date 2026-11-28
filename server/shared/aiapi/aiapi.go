@@ -18,7 +18,14 @@ type Item struct {
 
 // Candidate là một bộ đồ hợp lệ đã được ghép sẵn.
 type Candidate struct {
+	Set   int    `json:"set"` // các bộ cùng sản phẩm, chỉ khác màu, chung số này
 	Items []Item `json:"items"`
+}
+
+// Pick là bộ được chọn cho một vị trí kết quả.
+type Pick struct {
+	Index  int    `json:"index"` // vị trí trong Candidates
+	Reason string `json:"reason"`
 }
 
 // Terms là các màu, môn, nhãn đang có, dùng để phát hiện AI nhắc thứ ngoài dữ liệu.
@@ -65,17 +72,18 @@ type OutfitChooseRequest struct {
 	Caller     Caller      `json:"caller"`
 	Gender     string      `json:"gender"`
 	Sport      string      `json:"sport"`
-	Candidates []Candidate `json:"candidates" binding:"required,min=1,max=20"`
-	Terms      Terms       `json:"terms"`
-	Steps      []TraceStep `json:"steps" binding:"max=20"` // các bước đã làm trước khi gọi sang
-	ElapsedMs  float64     `json:"elapsed_ms"`
+	Candidates []Candidate `json:"candidates" binding:"required,min=1,max=24"`
+	// Mỗi phần tử là một bộ cần trả về, kèm các chỉ số trong Candidates được phép chọn cho bộ đó
+	Positions [][]int     `json:"positions" binding:"required,min=1,max=3,dive,min=1,max=24"`
+	Terms     Terms       `json:"terms"`
+	Steps     []TraceStep `json:"steps" binding:"max=20"` // các bước đã làm trước khi gọi sang
+	ElapsedMs float64     `json:"elapsed_ms"`
 }
 
 type OutfitChooseResponse struct {
 	LimitReached bool   `json:"limit_reached"`
 	Message      string `json:"message"`
-	Index        int    `json:"index"` // vị trí bộ được chọn trong Candidates
-	Reason       string `json:"reason"`
+	Picks        []Pick `json:"picks"`
 	Source       string `json:"source"` // ai | cache | rule
 	TraceID      string `json:"trace_id"`
 	Quota        Quota  `json:"quota"`

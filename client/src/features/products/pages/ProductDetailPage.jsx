@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { useWishlist } from "../hooks/useWishlist";
 import { useAuth } from "../../auth/hooks/useAuth";
 import { getProductDetail, addToCart } from "../api/productsApi";
 import { getVariantColorOptions, getVariantSizeOptions, isFootwearProduct } from "../utils/categoryHierarchy";
 import { findSizeOption, getGarmentType, recommendSize } from "../utils/sizeAdvisor";
 import {
     ShoppingBag,
-    Heart,
     Cpu,
     Ruler,
 } from "lucide-react";
@@ -16,9 +14,9 @@ import DiscountTag from "../../../shared/components/DiscountTag";
 import ProductPrice from "../../../shared/components/ProductPrice";
 import SoldOutOverlay from "../../../shared/components/SoldOutOverlay";
 import SimilarSportSection from "../components/SimilarSportSection";
-import CompleteFitSection from "../components/CompleteFitSection";
 import SizeAdvisorModal from "../components/SizeAdvisorModal";
 import ProfileSizeHint from "../components/ProfileSizeHint";
+import WishlistButton from "../components/WishlistButton";
 import { getErrorMessage, toast } from "../../../shared/utils/toast";
 
 // Từ mức này trở xuống được xem là sắp hết hàng
@@ -26,7 +24,6 @@ const LOW_STOCK_LIMIT = 5;
 
 export default function ProductDetailPage() {
     const { id } = useParams();
-    const { wishlistIds, toggleWishlist } = useWishlist();
     const { user } = useAuth();
 
     const [productState, setProductState] = useState({ id: null, product: null });
@@ -118,8 +115,6 @@ export default function ProductDetailPage() {
         }
     };
 
-    const isWishlisted = wishlistIds.includes(String(id));
-
     const prodName = product?.name || "";
     const prodDesc = product?.description || "";
     const prodSku = product?.sku || "—";
@@ -137,14 +132,14 @@ export default function ProductDetailPage() {
     }, [prodDesc]);
 
     return (
-        <main className="atelier-pdp-page">
+        <main className="atelier-pdp-page page-frames">
             {/* Breadcrumb Bar */}
-            <div style={{ padding: "14px 32px", borderBottom: "var(--border-subtle)", fontFamily: "var(--font-mono)", fontSize: "11px", display: "flex", gap: "8px", color: "var(--text-muted)" }}>
-                <Link to="/" style={{ color: "#000" }}>ARCHIVE</Link>
+            <div className="pdp-breadcrumb">
+                <Link to="/">ARCHIVE</Link>
                 <span>//</span>
-                <Link to="/best-seller" style={{ color: "#000" }}>COLLECTION 2026</Link>
+                <Link to="/best-seller">COLLECTION 2026</Link>
                 <span>//</span>
-                <span style={{ color: "#000", fontWeight: "700" }}>[{prodSku}]</span>
+                <strong>[{prodSku}]</strong>
             </div>
 
             {/* ================= PDP MAIN TWO-COLUMN LAYOUT ================= */}
@@ -286,6 +281,12 @@ export default function ProductDetailPage() {
                                 product && <p className="pdp-no-size">Sản phẩm chưa có màu và size để bán.</p>
                             )}
 
+                            {garment && product?.fit === "OVERSIZED" && (
+                                <p className="size-advisor-hint">
+                                    <strong>[OVERSIZE]</strong> Form dáng rộng, bạn có thể chọn lùi 1 size. Ví dụ: đang mặc size 4XL thì có thể chọn 3XL.
+                                </p>
+                            )}
+
                             {garment && (
                                 <ProfileSizeHint
                                     user={user}
@@ -315,15 +316,7 @@ export default function ProductDetailPage() {
                                 {product && !canBuy ? "[HẾT HÀNG]" : "[THÊM VÀO GIỎ HÀNG]"}
                             </button>
 
-                            <button
-                                type="button"
-                                className="btn-brutal-outline"
-                                style={{ padding: "0 18px" }}
-                                onClick={() => toggleWishlist(id)}
-                                title="Lưu trữ"
-                            >
-                                <Heart size={18} fill={isWishlisted ? "#d32f2f" : "none"} color={isWishlisted ? "#d32f2f" : "currentColor"} />
-                            </button>
+                            <WishlistButton productId={String(id)} productName={product?.name || "sản phẩm"} />
                         </div>
                     </div>
 
@@ -339,14 +332,6 @@ export default function ProductDetailPage() {
                     </div>
                 </div>
             </div>
-
-            {/* ================= "COMPLETE THE FIT" // AI GHÉP OUTFIT ================= */}
-            <CompleteFitSection
-                key={id}
-                product={product}
-                anchorColorId={activeColor?.id}
-                anchorShoeSize={isFootwearSizing ? activeSize?.name : ""}
-            />
 
             {/* ================= SẢN PHẨM TƯƠNG TỰ THEO MÔN THỂ THAO ================= */}
             <SimilarSportSection product={product} />

@@ -29,6 +29,7 @@ func main() {
 	stylist := llm.NewStylist(cfg.GroqAPIKey)
 	outfitHandler := handlers.NewOutfitHandler(stylist, service, cfg.JWTSecret)
 	adminHandler := handlers.NewAIAdminHandler(service, stylist)
+	moderationHandler := handlers.NewModerationHandler(stylist, service)
 
 	r := gin.Default()
 
@@ -60,6 +61,8 @@ func main() {
 	internal := r.Group("", middleware.InternalTokenMiddleware(cfg))
 	internal.POST(aiapi.OutfitCheckPath, outfitHandler.Check)
 	internal.POST(aiapi.OutfitChoosePath, outfitHandler.Choose)
+	internal.POST(aiapi.ModerationCheckPath, moderationHandler.Check)
+	internal.POST(aiapi.ModerationDecisionPath, moderationHandler.Decision)
 
 	log.Printf("AI Service is running on port :%s\n", cfg.Port)
 	if err := r.Run(":" + cfg.Port); err != nil {

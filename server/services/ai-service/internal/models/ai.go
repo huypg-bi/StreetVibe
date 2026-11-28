@@ -76,7 +76,8 @@ func (l *AILog) BeforeCreate(_ *gorm.DB) error {
 // AIPrompt là một phiên bản system prompt; chỉ một phiên bản đang dùng.
 type AIPrompt struct {
 	ID        uint      `gorm:"primaryKey" json:"id"`
-	Version   int       `gorm:"uniqueIndex;not null" json:"version"`
+	Feature   string    `gorm:"type:varchar(40);not null;default:'outfit';uniqueIndex:idx_ai_prompts_feature_version,priority:1" json:"feature"`
+	Version   int       `gorm:"uniqueIndex:idx_ai_prompts_feature_version,priority:2;not null" json:"version"`
 	Content   string    `gorm:"type:text;not null" json:"content"`
 	Note      string    `gorm:"type:varchar(300)" json:"note"`
 	Active    bool      `gorm:"not null;default:false" json:"active"`
@@ -107,6 +108,12 @@ type AISettings struct {
 	OutfitLimitWindow string                `gorm:"type:varchar(10)" json:"outfit_limit_window"` // day | total
 	Prices            map[string]ModelPrice `gorm:"serializer:json;type:jsonb" json:"prices"`
 	UpdatedAt         time.Time             `json:"updated_at"`
+
+	// Duyệt sản phẩm có model và hạn mức ngày riêng để không làm ngắt ghép outfit.
+	// DailyBudgetUSD, DailyTokenLimit phía trên là của ghép outfit; MonthlyBudgetUSD tính chung cả API key.
+	ModerationModel           string  `gorm:"type:varchar(100);default:''" json:"moderation_model"`
+	ModerationDailyBudgetUSD  float64 `gorm:"default:0" json:"moderation_daily_budget_usd"`
+	ModerationDailyTokenLimit int     `gorm:"default:0" json:"moderation_daily_token_limit"`
 }
 
 func (AISettings) TableName() string { return "ai_settings" }

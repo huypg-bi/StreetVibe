@@ -7,24 +7,6 @@ export async function getProductById(productId) {
 }
 
 // ============================================
-// ADMIN PRODUCTS MANAGEMENT
-// ============================================
-export async function createProduct(payload) {
-    const res = await apiClient.post("/products", payload);
-    return res.data?.data ? normalizeProduct(res.data.data) : null;
-}
-
-export async function updateProduct(productId, payload) {
-    const res = await apiClient.put(`/products/${productId}`, payload);
-    return res.data?.data ? normalizeProduct(res.data.data) : null;
-}
-
-export async function deleteProduct(productId) {
-    const res = await apiClient.delete(`/products/${productId}`);
-    return res.data?.data;
-}
-
-// ============================================
 // ADMIN CATEGORIES MANAGEMENT
 // ============================================
 export async function createCategory(category) {

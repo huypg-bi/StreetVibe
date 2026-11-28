@@ -12,9 +12,11 @@ const groupColumns = (label) => [
 ];
 
 const NUMBER_FIELDS = [
-    ["daily_budget_usd", "Ngân sách ngày (USD)", "0.01"],
-    ["monthly_budget_usd", "Ngân sách tháng (USD)", "0.01"],
-    ["daily_token_limit", "Giới hạn token mỗi ngày", "1"],
+    ["daily_budget_usd", "Ghép outfit: ngân sách ngày (USD)", "0.01"],
+    ["daily_token_limit", "Ghép outfit: token mỗi ngày", "1"],
+    ["moderation_daily_budget_usd", "Duyệt sản phẩm: ngân sách ngày (USD)", "0.01"],
+    ["moderation_daily_token_limit", "Duyệt sản phẩm: token mỗi ngày", "1"],
+    ["monthly_budget_usd", "Ngân sách tháng, cả API key (USD)", "0.01"],
     ["requests_per_minute", "Yêu cầu AI tối đa mỗi phút", "1"],
 ];
 
@@ -23,7 +25,7 @@ function SettingsForm({ settings, onSaved }) {
     const [saving, setSaving] = useState(false);
     const update = (changes) => setForm((current) => ({ ...current, ...changes }));
     const priceModels = Array.from(new Set(
-        [form.model, form.fallback_model, ...Object.keys(form.prices || {})].map((name) => name?.trim()).filter(Boolean)
+        [form.model, form.fallback_model, form.moderation_model, ...Object.keys(form.prices || {})].map((name) => name?.trim()).filter(Boolean)
     ));
     const setPrice = (model, field, value) => update({
         prices: { ...form.prices, [model]: { input: 0, cached: 0, output: 0, ...form.prices?.[model], [field]: value } },
@@ -56,7 +58,7 @@ function SettingsForm({ settings, onSaved }) {
             <h3>Giới hạn và cấu hình</h3>
             <label className="ai-check">
                 <input type="checkbox" checked={form.enabled} onChange={(event) => update({ enabled: event.target.checked })} />
-                Bật AI (tắt thì khách nhận bộ ghép theo bộ lọc, không tốn token)
+                Bật AI (tắt thì không tính năng nào gọi model)
             </label>
             <div className="ai-form-grid">
                 <label>
@@ -83,6 +85,10 @@ function SettingsForm({ settings, onSaved }) {
                 <label>
                     Model dự phòng
                     <input maxLength={100} value={form.fallback_model} onChange={(event) => update({ fallback_model: event.target.value })} />
+                </label>
+                <label>
+                    Model duyệt sản phẩm (đọc được ảnh)
+                    <input required maxLength={100} value={form.moderation_model} onChange={(event) => update({ moderation_model: event.target.value })} />
                 </label>
             </div>
             <p className="ai-note">Nhập 0 ở ngân sách, giới hạn token hoặc số yêu cầu mỗi phút nghĩa là không giới hạn. Các giới hạn áp dụng cho API key đang cấu hình trong server/.env.</p>
@@ -119,6 +125,7 @@ function SettingsForm({ settings, onSaved }) {
 
 export default function AiCostTab({ data, onReload }) {
     const { overview, settings, spending } = data;
+    const isOutfit = data.feature === "outfit";
     const finops = overview.finops;
     const uncached = finops.prompt_tokens - finops.cached_tokens;
 
@@ -144,11 +151,13 @@ export default function AiCostTab({ data, onReload }) {
 
             <div className="ai-card">
                 <h3>Ngân sách đang dùng</h3>
-                <Meter label="Chi phí hôm nay" used={spending.today_cost_usd} limit={settings.daily_budget_usd} format={formatUsd} />
-                <Meter label="Chi phí tháng này" used={spending.month_cost_usd} limit={settings.monthly_budget_usd} format={formatUsd} />
-                <Meter label="Token hôm nay" used={spending.today_tokens} limit={settings.daily_token_limit} format={formatNumber} />
+                <Meter label="Ghép outfit: chi phí hôm nay" used={spending.outfit.today_cost_usd} limit={settings.daily_budget_usd} format={formatUsd} />
+                <Meter label="Ghép outfit: token hôm nay" used={spending.outfit.today_tokens} limit={settings.daily_token_limit} format={formatNumber} />
+                <Meter label="Duyệt sản phẩm: chi phí hôm nay" used={spending.moderation.today_cost_usd} limit={settings.moderation_daily_budget_usd} format={formatUsd} />
+                <Meter label="Duyệt sản phẩm: token hôm nay" used={spending.moderation.today_tokens} limit={settings.moderation_daily_token_limit} format={formatNumber} />
+                <Meter label="Chi phí tháng này (cả API key)" used={spending[data.feature].month_cost_usd} limit={settings.monthly_budget_usd} format={formatUsd} />
                 <Meter label="Yêu cầu trong 60 giây" used={data.requests_last_minute} limit={settings.requests_per_minute} format={formatNumber} />
-                <p className="ai-note">Chạm giới hạn thì hệ thống tự ngừng gọi model và trả bộ ghép theo bộ lọc. Chi phí tính theo bảng giá bên dưới, không phải hóa đơn của Groq.</p>
+                <p className="ai-note">Chạm giới hạn thì tính năng đó tự ngừng gọi model: outfit trả bộ theo bộ lọc, sản phẩm giữ chờ duyệt. Chi phí tính theo bảng giá bên dưới, không phải hóa đơn của Groq.</p>
             </div>
 
             <div className="ai-grid-2">
@@ -172,7 +181,7 @@ export default function AiCostTab({ data, onReload }) {
                 <div className="ai-card"><h3>Người dùng tốn nhiều nhất</h3><DataTable columns={groupColumns("Người dùng")} rows={finops.by_user} /></div>
             </div>
 
-            <div className="ai-card">
+            {isOutfit && <div className="ai-card">
                 <h3>Lượt tạo outfit theo IP ({settings.outfit_limit_window === "total" ? "tổng cộng" : "hôm nay"})</h3>
                 <DataTable
                     empty="Chưa có máy nào dùng lượt."
@@ -185,7 +194,7 @@ export default function AiCostTab({ data, onReload }) {
                         { label: "Thao tác", render: (row) => <button type="button" className="ai-button" onClick={() => reset(row.ip)}>ĐẶT LẠI</button> },
                     ]}
                 />
-            </div>
+            </div>}
 
             {/* key theo lần cập nhật để form nhận giá trị mới sau khi lưu */}
             <SettingsForm key={settings.updated_at} settings={settings} onSaved={onReload} />

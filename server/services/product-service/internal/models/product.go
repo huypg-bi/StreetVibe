@@ -35,12 +35,17 @@ type Product struct {
 	IsFeatured      bool       `gorm:"default:false" json:"is_featured"`
 	Status          string     `gorm:"type:varchar(20);not null;default:'APPROVED';index" json:"status"`
 	RejectionReason string     `gorm:"type:text" json:"rejection_reason"`
-	Image           string     `gorm:"type:varchar(500)" json:"image"`
-	Images          []string   `gorm:"serializer:json;type:jsonb" json:"images"`
-	CategoryID      uuid.UUID  `gorm:"type:uuid;not null;index" json:"category_id"`
-	Category        *Category  `gorm:"foreignKey:CategoryID" json:"category,omitempty"`
-	SportID         *uuid.UUID `gorm:"type:uuid;index" json:"sport_id"`
-	Sport           *Sport     `gorm:"foreignKey:SportID" json:"sport,omitempty"`
+	// Kết quả kiểm duyệt gần nhất
+	ReviewNotes  []string   `gorm:"serializer:json;type:jsonb" json:"review_notes"`
+	ReviewSevere bool       `gorm:"not null;default:false" json:"review_severe"`
+	ReviewedBy   string     `gorm:"type:varchar(20)" json:"reviewed_by"` // ai | rule | admin
+	ReviewedAt   *time.Time `json:"reviewed_at"`
+	Image        string     `gorm:"type:varchar(500)" json:"image"`
+	Images       []string   `gorm:"serializer:json;type:jsonb" json:"images"`
+	CategoryID   uuid.UUID  `gorm:"type:uuid;not null;index" json:"category_id"`
+	Category     *Category  `gorm:"foreignKey:CategoryID" json:"category,omitempty"`
+	SportID      *uuid.UUID `gorm:"type:uuid;index" json:"sport_id"`
+	Sport        *Sport     `gorm:"foreignKey:SportID" json:"sport,omitempty"`
 	// constraint:- : sản phẩm do admin tạo không thuộc Supplier nào (supplier_id rỗng),
 	// nên không tạo khoá ngoại ở DB; quan hệ này chỉ dùng để Preload.
 	Supplier      *SupplierProfile `gorm:"foreignKey:SupplierID;constraint:-" json:"supplier,omitempty"`
@@ -52,6 +57,17 @@ type Product struct {
 	UpdatedAt     time.Time        `json:"updated_at"`
 	DeletedAt     gorm.DeletedAt   `gorm:"index" json:"-"`
 }
+
+// Trạng thái kiểm duyệt; chỉ APPROVED hiện trên cửa hàng
+const (
+	StatusPending     = "PENDING"
+	StatusNeedsReview = "NEEDS_REVIEW" // AI chuyển cho Admin rà soát
+	StatusApproved    = "APPROVED"
+	StatusRejected    = "REJECTED"
+	StatusHidden      = "HIDDEN"
+
+	ReviewerAdmin = "admin" // giá trị ReviewedBy khi Admin quyết định
+)
 
 const (
 	GenderMale   = "Nam"

@@ -3,11 +3,12 @@ module streetvibe/ai-service
 go 1.25.0
 
 require (
-	streetvibe/shared v0.0.0
 	github.com/gin-gonic/gin v1.12.0
 	github.com/google/uuid v1.6.0
+	golang.org/x/image v0.34.0
 	gorm.io/driver/postgres v1.6.3
 	gorm.io/gorm v1.31.2
+	streetvibe/shared v0.0.0
 )
 
 require (

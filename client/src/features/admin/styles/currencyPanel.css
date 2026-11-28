@@ -1,0 +1,104 @@
+.currency-panel {
+  display: flex;
+  max-width: 640px;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.currency-panel header {
+  border-bottom: 1px solid #000;
+  padding-bottom: 16px;
+}
+
+.currency-panel h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.currency-panel header p {
+  margin: 6px 0 0;
+  color: #666;
+  font-size: 12px;
+}
+
+.currency-panel form,
+.currency-panel section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: 1px solid #000;
+  background: #fff;
+  padding: 20px;
+}
+
+.currency-panel label,
+.currency-panel h2 {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.currency-panel-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.currency-panel-row input {
+  min-height: 40px;
+  flex: 1;
+  min-width: 180px;
+  border: 1px solid #000;
+  border-radius: 0;
+  padding: 8px 12px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.currency-panel-row button {
+  min-height: 40px;
+  border: 1px solid #000;
+  background: #000;
+  color: #fff;
+  cursor: pointer;
+  padding: 0 18px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.currency-panel-row button:disabled {
+  background: #fff;
+  color: #999;
+  cursor: not-allowed;
+}
+
+.currency-panel small,
+.currency-panel section p {
+  margin: 0;
+  color: #666;
+  font-size: 12px;
+}
+
+.currency-panel ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.currency-panel li {
+  display: flex;
+  justify-content: space-between;
+  border-bottom: 1px solid #e0e0e0;
+  padding: 8px 0;
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.currency-panel li:last-child {
+  border-bottom: 0;
+}

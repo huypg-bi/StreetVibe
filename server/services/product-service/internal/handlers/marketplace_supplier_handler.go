@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"streetvibe/product-service/internal/models"
+	"streetvibe/product-service/internal/moderation"
 	"streetvibe/shared/response"
 
 	"github.com/gin-gonic/gin"
@@ -120,7 +121,7 @@ func (h *MarketplaceHandler) SupplierDashboard(c *gin.Context) {
 	var productsOnSale int64
 	h.db.Model(&models.Product{}).Where("supplier_id = ? AND status = ?", profile.ID, "APPROVED").Count(&productsOnSale)
 	var productsPending int64
-	h.db.Model(&models.Product{}).Where("supplier_id = ? AND status = ?", profile.ID, "PENDING").Count(&productsPending)
+	h.db.Model(&models.Product{}).Where("supplier_id = ? AND status IN ?", profile.ID, []string{models.StatusPending, models.StatusNeedsReview}).Count(&productsPending)
 	var pendingSuborders int64
 	h.db.Model(&models.SubOrder{}).Where("supplier_id = ? AND fulfillment_status = ?", profile.ID, "PENDING").Count(&pendingSuborders)
 	var revenue struct {
@@ -257,6 +258,7 @@ func (h *MarketplaceHandler) UpdateSupplierProduct(c *gin.Context) {
 		response.InternalError(c, "Không thể kiểm tra biến thể")
 		return
 	}
+	before := product
 	// Có biến thể thì tồn kho là tổng các biến thể, không sửa trực tiếp
 	if variantCount == 0 {
 		product.Stock = req.Stock
@@ -275,15 +277,16 @@ func (h *MarketplaceHandler) UpdateSupplierProduct(c *gin.Context) {
 	product.OriginalPrice = req.OriginalPrice
 	product.CategoryID = category.ID
 	product.SportID = sportID
-	// Nội dung thay đổi cần Admin duyệt lại
-	product.Status = "PENDING"
-	product.RejectionReason = ""
+	message := "Cập nhật sản phẩm thành công"
+	if moderation.AfterSupplierEdit(before, &product) {
+		message = "Cập nhật sản phẩm thành công và chờ duyệt"
+	}
 	if err := h.db.Save(&product).Error; err != nil {
 		response.InternalError(c, "Không thể cập nhật sản phẩm")
 		return
 	}
 	product.Category = &category
-	response.Success(c, http.StatusOK, "Cập nhật sản phẩm thành công và chờ duyệt", product)
+	response.Success(c, http.StatusOK, message, product)
 }
 
 func (h *MarketplaceHandler) DeleteSupplierProduct(c *gin.Context) {
@@ -303,8 +306,7 @@ func (h *MarketplaceHandler) CreateProductVariant(c *gin.Context) {
 	if !ok {
 		return
 	}
-	// Biến thể mới của Supplier cần Admin duyệt lại
-	h.createVariants(c, product, "PENDING")
+	h.createVariants(c, product)
 }
 
 func (h *MarketplaceHandler) SupplierListSubOrders(c *gin.Context) {

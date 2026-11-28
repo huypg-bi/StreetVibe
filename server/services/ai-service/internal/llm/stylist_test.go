@@ -5,14 +5,18 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"streetvibe/shared/aiapi"
 )
 
 func TestStylist(t *testing.T) {
-	candidates := []aiapi.Candidate{{Items: []aiapi.Item{{Slot: "top", Name: "Áo", Color: "Đen"}}}}
-	good := `{"choices":[{"message":{"content":"{\"choice\":1,\"reason\":\"Hợp màu\"}"}}],"usage":{"prompt_tokens":10,"completion_tokens":5,"queue_time":0.1,"prompt_tokens_details":{"cached_tokens":4}}}`
+	candidates := []aiapi.Candidate{
+		{Set: 1, Items: []aiapi.Item{{Slot: "top", Name: "Áo", Color: "Đen"}}},
+		{Set: 2, Items: []aiapi.Item{{Slot: "top", Name: "Áo khoác", Color: "Trắng"}}},
+	}
+	good := `{"choices":[{"message":{"content":"{\"pick_1\":{\"choice\":1,\"reason\":\"Hợp màu\"},\"pick_2\":{\"choice\":2,\"reason\":\"Gọn gàng\"}}"}}],"usage":{"prompt_tokens":10,"completion_tokens":5,"queue_time":0.1,"prompt_tokens_details":{"cached_tokens":4}}}`
 	var seen []string
 	replies := map[string]func(w http.ResponseWriter){}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -27,7 +31,7 @@ func TestStylist(t *testing.T) {
 
 	stylist := NewStylist("test-key")
 	stylist.url = server.URL
-	input := Input{Gender: "Nam", Candidates: candidates, SystemPrompt: "p1", Models: []string{"chinh", "duphong"}}
+	input := Input{Gender: "Nam", Candidates: candidates, Positions: [][]int{{0}, {1}}, SystemPrompt: "p1", Models: []string{"chinh", "duphong"}}
 
 	// Model chính quá tải thì chuyển sang dự phòng
 	replies["chinh"] = func(w http.ResponseWriter) { w.WriteHeader(429) }
@@ -40,7 +44,10 @@ func TestStylist(t *testing.T) {
 	if usage.PromptTokens != 10 || usage.CachedTokens != 4 || usage.QueueMs != 100 {
 		t.Fatalf("đọc usage sai: %+v", usage)
 	}
-	if cached, ok := stylist.Cached(input); !ok || !cached.CacheHit || cached.Reason != "Hợp màu" {
+	if len(choice.Picks) != 2 || choice.Picks[1] != (aiapi.Pick{Index: 1, Reason: "Gọn gàng"}) {
+		t.Fatalf("đọc lựa chọn sai: %+v", choice.Picks)
+	}
+	if cached, ok := stylist.Cached(input); !ok || !cached.CacheHit || cached.Picks[0].Reason != "Hợp màu" {
 		t.Fatal("phải có trong cache")
 	}
 	input.SystemPrompt = "p2"
@@ -48,9 +55,9 @@ func TestStylist(t *testing.T) {
 		t.Fatal("đổi prompt thì không dùng cache cũ")
 	}
 
-	// Cả hai trả sai định dạng: dừng sau đúng 2 lần
+	// Cả hai trả sai (id ngoài nhóm, thiếu pick_2): dừng sau đúng 2 lần
 	bad := func(w http.ResponseWriter) {
-		w.Write([]byte(`{"choices":[{"message":{"content":"{\"choice\":99,\"reason\":\"x\"}"}}]}`))
+		w.Write([]byte(`{"choices":[{"message":{"content":"{\"pick_1\":{\"choice\":2,\"reason\":\"x\"}}"}}]}`))
 	}
 	replies["chinh"], replies["duphong"], seen = bad, bad, nil
 	choice, err = stylist.Choose(context.Background(), input)
@@ -62,6 +69,10 @@ func TestStylist(t *testing.T) {
 	replies["chinh"], seen = func(w http.ResponseWriter) { w.WriteHeader(401) }, nil
 	if _, err := stylist.Choose(context.Background(), input); err == nil || len(seen) != 1 {
 		t.Fatalf("sai key chỉ gọi một lần: %v", seen)
+	}
+	schema, _ := json.Marshal(responseSchema(input.Positions))
+	if want := `"pick_2":{"additionalProperties":false,"properties":{"choice":{"enum":[2],"type":"integer"}`; !strings.Contains(string(schema), want) {
+		t.Fatalf("khuôn trả lời sai: %s", schema)
 	}
 	if _, err := NewStylist("").Choose(context.Background(), input); err != ErrStylistDisabled {
 		t.Fatalf("thiếu key: %v", err)

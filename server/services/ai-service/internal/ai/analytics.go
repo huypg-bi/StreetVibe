@@ -87,6 +87,7 @@ type Quality struct {
 	Successful        int      `json:"successful"`
 	FollowUps         int      `json:"follow_ups"`
 	FollowUpRate      float64  `json:"follow_up_rate"`
+	FalseApprovals    int      `json:"false_approvals"` // Admin không đồng ý với bài AI đã tự duyệt
 	Samples           []Sample `json:"samples"`
 }
 
@@ -322,6 +323,9 @@ func Summarize(logs []models.AILog, days int, now time.Time) Overview {
 			}
 			lastSuccess[key] = entry.CreatedAt
 		}
+		if entry.Status == models.AIStatusSuccess && len(entry.Flags) == 0 && entry.Feedback == -1 {
+			quality.FalseApprovals++
+		}
 		switch entry.Feedback {
 		case 1:
 			quality.Likes++
@@ -405,8 +409,8 @@ func Summarize(logs []models.AILog, days int, now time.Time) Overview {
 	return overview
 }
 
-// Overview đọc nhật ký trong số ngày gần nhất và danh sách IP đang tính lượt.
-func (s *Service) Overview(days int, settings models.AISettings) (Overview, error) {
+// Overview tổng hợp nhật ký của một tính năng; bảng "theo tính năng" tính trên mọi tính năng.
+func (s *Service) Overview(days int, feature string, settings models.AISettings) (Overview, error) {
 	now := time.Now()
 	var logs []models.AILog
 	// Lấy các dòng mới nhất nếu quá nhiều, rồi đảo lại thành thứ tự thời gian
@@ -417,7 +421,14 @@ func (s *Service) Overview(days int, settings models.AISettings) (Overview, erro
 	for i, j := 0, len(logs)-1; i < j; i, j = i+1, j-1 {
 		logs[i], logs[j] = logs[j], logs[i]
 	}
-	overview := Summarize(logs, days, now)
+	selected := make([]models.AILog, 0, len(logs))
+	for _, entry := range logs {
+		if entry.Feature == feature {
+			selected = append(selected, entry)
+		}
+	}
+	overview := Summarize(selected, days, now)
+	overview.FinOps.ByFeature = Summarize(logs, days, now).FinOps.ByFeature
 	overview.Truncated = len(logs) == maxRows
 
 	var used []models.AILog
@@ -460,8 +471,8 @@ type TracePage struct {
 	TotalPages int            `json:"total_pages"`
 }
 
-func (s *Service) Traces(status string, page, limit int) (TracePage, error) {
-	query := s.db.Model(&models.AILog{})
+func (s *Service) Traces(feature, status string, page, limit int) (TracePage, error) {
+	query := s.db.Model(&models.AILog{}).Where("feature = ?", feature)
 	if status != "" {
 		query = query.Where("status = ?", status)
 	}

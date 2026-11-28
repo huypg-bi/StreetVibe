@@ -487,3 +487,10 @@
         padding-top: 8px;
     }
 }
+
+/* Liên kết có mũi tên: biểu tượng canh giữa dòng chữ */
+.auth-form-footer a {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}

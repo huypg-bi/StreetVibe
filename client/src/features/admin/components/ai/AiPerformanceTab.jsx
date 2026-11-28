@@ -11,6 +11,7 @@ const countColumns = (label) => [
 
 export default function AiPerformanceTab({ data }) {
     const perf = data.overview.performance;
+    const isOutfit = data.feature === "outfit";
     const has = (value, format) => (perf.model_requests ? format(value) : "—");
 
     return (
@@ -22,8 +23,12 @@ export default function AiPerformanceTab({ data }) {
                 <StatTile label="Tốc độ sinh chữ" value={perf.tokens_per_second ? `${formatNumber(perf.tokens_per_second)} token/s` : "—"} />
                 <StatTile label="Tỷ lệ lỗi" value={formatRate(perf.error_rate, perf.attempts)} hint={`${perf.failed_attempts}/${perf.attempts} lần gọi model`} />
                 <StatTile label="Chuyển model dự phòng" value={formatRate(perf.fallback_rate, perf.model_requests)} hint={`${perf.fallback_requests}/${perf.model_requests} yêu cầu`} />
-                <StatTile label="Phải dùng bộ lọc thay AI" value={formatNumber(perf.rule_results)} hint="Model lỗi hoặc bị chặn" />
-                <StatTile label="Từ chối do hết lượt IP" value={formatNumber(perf.quota_rejections)} />
+                <StatTile
+                    label={isOutfit ? "Phải dùng bộ lọc thay AI" : "Không dùng được AI"}
+                    value={formatNumber(perf.rule_results)}
+                    hint={isOutfit ? "Model lỗi hoặc bị chặn" : "Model lỗi, bị chặn hoặc ảnh hỏng"}
+                />
+                {isOutfit && <StatTile label="Từ chối do hết lượt IP" value={formatNumber(perf.quota_rejections)} />}
             </div>
 
             <ColumnChart

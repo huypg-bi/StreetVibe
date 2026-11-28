@@ -44,6 +44,7 @@ func ConnectDB(cfg *config.Config) (*gorm.DB, error) {
 		&models.Payout{},
 		&models.Voucher{},
 		&models.Banner{},
+		&models.CurrencyRate{},
 	); err != nil {
 		return nil, fmt.Errorf("migration failed: %w", err)
 	}

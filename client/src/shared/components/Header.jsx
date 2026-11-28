@@ -2,15 +2,25 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "../../features/auth/hooks/useAuth";
 import { CART_UPDATED_EVENT, getCart } from "../../features/products/api/productsApi";
-import { Search, ShoppingBag, Shield, User, LogOut } from "lucide-react";
+import { useWishlist } from "../../features/products/hooks/useWishlist";
+import { useCurrency } from "../hooks/useCurrency";
+import { Heart, ShoppingBag, Shield, User, LogOut } from "lucide-react";
 import logoImg from "../../assets/img/logo.png";
 import "../../features/products/styles/atelierBrutal.css";
 
+// Admin và Supplier vào cửa hàng thì có nút quay lại khu quản lý, không dùng hồ sơ cá nhân
+const CONSOLES = {
+    admin: { to: "/admin", label: "[ADMIN]", tone: "danger" },
+    supplier: { to: "/supplier", label: "[SUPPLIER]", tone: "supplier" },
+};
+
 export default function Header() {
     const { token, user, logout } = useAuth();
+    const { wishlistIds } = useWishlist();
     const location = useLocation();
-    const [currency, setCurrency] = useState("VND");
+    const { currency, toggleCurrency } = useCurrency();
     const [cartCount, setCartCount] = useState(0);
+    const consoleLink = CONSOLES[user?.role];
 
     const refreshCartCount = useCallback(async () => {
         if (!token) return;
@@ -90,20 +100,20 @@ export default function Header() {
                     </Link>
                 </nav>
 
-                {/* Actions: Search, Currency, Cart, Account */}
+                {/* Actions: Currency, Wishlist, Cart, Account */}
                 <div className="atelier-nav-actions">
                     <button
                         type="button"
                         className="atelier-action-btn"
-                        onClick={() => setCurrency(c => c === "VND" ? "USD" : "VND")}
-                        title="Toggle Currency"
+                        onClick={toggleCurrency}
+                        title={currency === "VND" ? "Xem giá bằng USD" : "Xem giá bằng VND"}
                     >
                         [{currency}]
                     </button>
 
-                    <Link to="/best-seller" className="atelier-action-btn" title="Search">
-                        <Search size={14} />
-                        <span>SEARCH</span>
+                    <Link to="/wishlist" className="atelier-action-btn" title="Sản phẩm yêu thích" aria-label={`Sản phẩm yêu thích: ${wishlistIds.length}`}>
+                        <Heart size={14} />
+                        <span>[{wishlistIds.length}]</span>
                     </Link>
 
                     <Link to="/cart" className="atelier-action-btn">
@@ -113,20 +123,22 @@ export default function Header() {
 
                     {token ? (
                         <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                            <Link to="/profile" className="header-member-account" title="Hồ sơ cá nhân">
-                                {user?.avatar_url ? (
-                                    <img src={user.avatar_url} alt={`Avatar ${user.name || "thành viên"}`} />
-                                ) : (
-                                    <span className="header-member-avatar">
-                                        {(user?.name || "M").slice(0, 1).toUpperCase()}
-                                    </span>
-                                )}
-                                <span className="header-member-name">{user?.name || "Tài khoản"}</span>
-                            </Link>
-                            {user?.role === "admin" && (
-                                <Link to="/admin" className="atelier-action-btn danger">
+                            {user?.role === "customer" && (
+                                <Link to="/profile" className="header-member-account" title="Hồ sơ cá nhân">
+                                    {user?.avatar_url ? (
+                                        <img src={user.avatar_url} alt={`Avatar ${user.name || "thành viên"}`} />
+                                    ) : (
+                                        <span className="header-member-avatar">
+                                            {(user?.name || "M").slice(0, 1).toUpperCase()}
+                                        </span>
+                                    )}
+                                    <span className="header-member-name">{user?.name || "Tài khoản"}</span>
+                                </Link>
+                            )}
+                            {consoleLink && (
+                                <Link to={consoleLink.to} className={`atelier-action-btn ${consoleLink.tone}`}>
                                     <Shield size={14} />
-                                    <span>[ADMIN]</span>
+                                    <span>{consoleLink.label}</span>
                                 </Link>
                             )}
                             <button

@@ -25,29 +25,41 @@ func NewAIAdminHandler(service *ai.Service, stylist *llm.Stylist) *AIAdminHandle
 	return &AIAdminHandler{ai: service, stylist: stylist}
 }
 
+// featureParam đọc ?feature=, mặc định là ghép outfit.
+func featureParam(c *gin.Context) string {
+	if feature := c.Query("feature"); ai.ValidFeature(feature) {
+		return feature
+	}
+	return ai.FeatureOutfit
+}
+
 func (h *AIAdminHandler) Overview(c *gin.Context) {
 	days, _ := strconv.Atoi(c.DefaultQuery("days", "7"))
 	if days < 1 || days > 90 {
 		days = 7
 	}
+	feature := featureParam(c)
 	settings, err := h.ai.Settings()
 	if err != nil {
 		response.InternalError(c, "Không thể đọc cấu hình AI")
 		return
 	}
-	overview, err := h.ai.Overview(days, settings)
+	overview, err := h.ai.Overview(days, feature, settings)
 	if err != nil {
 		response.InternalError(c, "Không thể tổng hợp số liệu AI")
 		return
 	}
-	spending, err := h.ai.Spending()
-	if err != nil {
-		response.InternalError(c, "Không thể tính chi phí AI")
-		return
+	// Ngân sách của cả hai tính năng luôn hiện cùng nhau
+	spending := map[string]ai.Spending{}
+	for _, name := range []string{ai.FeatureOutfit, ai.FeatureModeration} {
+		if spending[name], err = h.ai.Spending(name); err != nil {
+			response.InternalError(c, "Không thể tính chi phí AI")
+			return
+		}
 	}
-	code, message := ai.BudgetBlock(settings, spending)
+	code, message := ai.BudgetBlock(settings, spending[feature], feature)
 	response.Success(c, http.StatusOK, "Số liệu AI", gin.H{
-		"overview": overview, "settings": settings, "spending": spending,
+		"feature": feature, "overview": overview, "settings": settings, "spending": spending,
 		"requests_last_minute": h.ai.RequestsLastMinute(),
 		"blocked":              gin.H{"code": code, "message": message},
 		"key_configured":       h.stylist.Configured(),
@@ -61,7 +73,14 @@ func (h *AIAdminHandler) UpdateSettings(c *gin.Context) {
 		return
 	}
 	req.Model, req.FallbackModel = strings.TrimSpace(req.Model), strings.TrimSpace(req.FallbackModel)
+	req.ModerationModel = strings.TrimSpace(req.ModerationModel)
 	switch {
+	case req.ModerationModel == "" || len(req.ModerationModel) > 100:
+		response.BadRequest(c, "Vui lòng nhập model duyệt sản phẩm (tối đa 100 ký tự)", "")
+		return
+	case req.ModerationDailyBudgetUSD < 0 || req.ModerationDailyTokenLimit < 0:
+		response.BadRequest(c, "Ngân sách và giới hạn không được âm", "")
+		return
 	case req.Model == "" || len(req.Model) > 100 || len(req.FallbackModel) > 100:
 		response.BadRequest(c, "Vui lòng nhập tên model chính (tối đa 100 ký tự)", "")
 		return
@@ -89,7 +108,7 @@ func (h *AIAdminHandler) UpdateSettings(c *gin.Context) {
 }
 
 func (h *AIAdminHandler) ListPrompts(c *gin.Context) {
-	prompts, err := h.ai.Prompts()
+	prompts, err := h.ai.Prompts(featureParam(c))
 	if err != nil {
 		response.InternalError(c, "Không thể tải các phiên bản prompt")
 		return
@@ -99,6 +118,7 @@ func (h *AIAdminHandler) ListPrompts(c *gin.Context) {
 
 func (h *AIAdminHandler) CreatePrompt(c *gin.Context) {
 	var req struct {
+		Feature  string `json:"feature" binding:"required,oneof=outfit moderation"`
 		Content  string `json:"content" binding:"required,min=20,max=4000"`
 		Note     string `json:"note" binding:"max=300"`
 		Activate bool   `json:"activate"`
@@ -107,7 +127,7 @@ func (h *AIAdminHandler) CreatePrompt(c *gin.Context) {
 		response.BadRequest(c, "Prompt cần từ 20 đến 4000 ký tự, ghi chú tối đa 300 ký tự", err.Error())
 		return
 	}
-	prompt, err := h.ai.CreatePrompt(strings.TrimSpace(req.Content), strings.TrimSpace(req.Note), c.GetString("email"), req.Activate)
+	prompt, err := h.ai.CreatePrompt(req.Feature, strings.TrimSpace(req.Content), strings.TrimSpace(req.Note), c.GetString("email"), req.Activate)
 	if err != nil {
 		response.InternalError(c, "Không thể lưu prompt")
 		return
@@ -134,7 +154,7 @@ func (h *AIAdminHandler) ActivatePrompt(c *gin.Context) {
 
 func (h *AIAdminHandler) ListTraces(c *gin.Context) {
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	result, err := h.ai.Traces(c.Query("status"), max(1, page), 15)
+	result, err := h.ai.Traces(featureParam(c), c.Query("status"), max(1, page), 15)
 	if err != nil {
 		response.InternalError(c, "Không thể tải dấu vết")
 		return

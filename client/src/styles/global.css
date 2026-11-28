@@ -33,9 +33,20 @@
   --accent-tag-bg: #000000;
   --accent-tag-color: #ffffff;
 
+  /* Khoảng cách khung trên các trang của khách */
+  --page-gutter: 24px; /* khung cách mép màn hình */
+  --frame-gap: 16px;   /* khung cách nhau */
+
   /* Strict Brutalist Rules */
   --radius-sharp: 0px;
   --shadow-none: none;
+}
+
+@media (max-width: 640px) {
+  :root {
+    --page-gutter: 14px;
+    --frame-gap: 12px;
+  }
 }
 
 * {
@@ -184,4 +195,12 @@ textarea::placeholder {
 .btn-brutal-outline:hover:not(:disabled) {
   background: var(--surface-black);
   color: var(--text-inverse);
+}
+
+/* Trang của khách: các khung xếp dọc, không chạm mép màn hình, header và footer */
+.page-frames {
+  display: flex;
+  flex-direction: column;
+  gap: var(--frame-gap);
+  padding: 0 var(--page-gutter) var(--frame-gap);
 }

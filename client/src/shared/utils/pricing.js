@@ -1,4 +1,7 @@
-export const formatVnd = (value) => `${Number(value || 0).toLocaleString("vi-VN")} ₫`;
+export const formatVnd = (value) => `${Number(value || 0).toLocaleString("vi-VN")}₫`;
+
+export const formatUsd = (value) =>
+    `$${Number(value || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 // Cùng cách làm tròn với backend (models/product.go)
 export const getDiscountedPrice = (price, percent) =>

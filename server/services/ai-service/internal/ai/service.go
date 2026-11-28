@@ -14,7 +14,30 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-const FeatureOutfit = "outfit"
+const (
+	FeatureOutfit     = "outfit"
+	FeatureModeration = "moderation"
+)
+
+const defaultModerationModel = "qwen/qwen3.8-27b"
+
+// ValidFeature cho biết tên tính năng có tồn tại không.
+func ValidFeature(feature string) bool {
+	return feature == FeatureOutfit || feature == FeatureModeration
+}
+
+// applyModerationDefaults điền cấu hình duyệt sản phẩm cho dòng cấu hình còn trống.
+func applyModerationDefaults(settings *models.AISettings) {
+	settings.ModerationModel = defaultModerationModel
+	settings.ModerationDailyBudgetUSD = 0.5
+	settings.ModerationDailyTokenLimit = 100000
+	if settings.Prices == nil {
+		settings.Prices = map[string]models.ModelPrice{}
+	}
+	if _, ok := settings.Prices[defaultModerationModel]; !ok {
+		settings.Prices[defaultModerationModel] = models.ModelPrice{Input: 0.80, Cached: 0.80, Output: 4.00}
+	}
+}
 
 const (
 	WindowDay   = "day"
@@ -52,7 +75,7 @@ func (s *Service) defaultSettings() models.AISettings {
 	if s.defaultModel == fallback {
 		fallback = "openai/gpt-oss-20b"
 	}
-	return models.AISettings{
+	settings := models.AISettings{
 		ID: 1, Enabled: true, Model: s.defaultModel, FallbackModel: fallback,
 		DailyBudgetUSD: 0.5, MonthlyBudgetUSD: 5, DailyTokenLimit: 200000, RequestsPerMinute: 20,
 		OutfitLimit: 3, OutfitLimitWindow: WindowDay,
@@ -61,6 +84,8 @@ func (s *Service) defaultSettings() models.AISettings {
 			"openai/gpt-oss-120b": {Input: 0.15, Cached: 0.075, Output: 0.60},
 		},
 	}
+	applyModerationDefaults(&settings)
+	return settings
 }
 
 func (s *Service) Settings() (models.AISettings, error) {
@@ -70,6 +95,10 @@ func (s *Service) Settings() (models.AISettings, error) {
 		settings = s.defaultSettings()
 		// Hai yêu cầu đầu tiên cùng tạo thì yêu cầu sau bỏ qua
 		err = s.db.Clauses(clause.OnConflict{DoNothing: true}).Create(&settings).Error
+	}
+	if err == nil && settings.ModerationModel == "" {
+		applyModerationDefaults(&settings)
+		err = s.db.Save(&settings).Error
 	}
 	return settings, err
 }
@@ -81,32 +110,36 @@ func (s *Service) SaveSettings(settings models.AISettings) error {
 
 // ---------- Phiên bản prompt ----------
 
-func (s *Service) Prompts() ([]models.AIPrompt, error) {
-	if _, err := s.ActivePrompt(); err != nil {
+func (s *Service) Prompts(feature string) ([]models.AIPrompt, error) {
+	if _, err := s.ActivePrompt(feature); err != nil {
 		return nil, err
 	}
 	var prompts []models.AIPrompt
-	err := s.db.Order("version desc").Find(&prompts).Error
+	err := s.db.Where("feature = ?", feature).Order("version desc").Find(&prompts).Error
 	return prompts, err
 }
 
-func (s *Service) ActivePrompt() (models.AIPrompt, error) {
+func (s *Service) ActivePrompt(feature string) (models.AIPrompt, error) {
 	var prompt models.AIPrompt
-	err := s.db.Where("active = ?", true).Order("version desc").First(&prompt).Error
+	err := s.db.Where("feature = ? AND active = ?", feature, true).Order("version desc").First(&prompt).Error
 	if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return prompt, err
 	}
-	prompt = models.AIPrompt{Version: 1, Content: llm.DefaultPrompt, Note: "Phiên bản đầu tiên", Active: true, CreatedBy: "system"}
+	content := llm.DefaultPrompt
+	if feature == FeatureModeration {
+		content = llm.DefaultModerationPrompt
+	}
+	prompt = models.AIPrompt{Feature: feature, Version: 1, Content: content, Note: "Phiên bản đầu tiên", Active: true, CreatedBy: "system"}
 	if err := s.db.Clauses(clause.OnConflict{DoNothing: true}).Create(&prompt).Error; err != nil {
 		return prompt, err
 	}
-	err = s.db.Where("active = ?", true).Order("version desc").First(&prompt).Error
+	err = s.db.Where("feature = ? AND active = ?", feature, true).Order("version desc").First(&prompt).Error
 	return prompt, err
 }
 
 // CreatePrompt luôn tạo phiên bản mới, không sửa đè phiên bản cũ.
-func (s *Service) CreatePrompt(content, note, createdBy string, activate bool) (models.AIPrompt, error) {
-	if _, err := s.ActivePrompt(); err != nil {
+func (s *Service) CreatePrompt(feature, content, note, createdBy string, activate bool) (models.AIPrompt, error) {
+	if _, err := s.ActivePrompt(feature); err != nil {
 		return models.AIPrompt{}, err
 	}
 	var created models.AIPrompt
@@ -115,10 +148,11 @@ func (s *Service) CreatePrompt(content, note, createdBy string, activate bool) (
 			return err
 		}
 		var latest int
-		if err := tx.Model(&models.AIPrompt{}).Select("COALESCE(MAX(version), 0)").Scan(&latest).Error; err != nil {
+		if err := tx.Model(&models.AIPrompt{}).Where("feature = ?", feature).
+			Select("COALESCE(MAX(version), 0)").Scan(&latest).Error; err != nil {
 			return err
 		}
-		created = models.AIPrompt{Version: latest + 1, Content: content, Note: note, CreatedBy: createdBy}
+		created = models.AIPrompt{Feature: feature, Version: latest + 1, Content: content, Note: note, CreatedBy: createdBy}
 		if err := tx.Create(&created).Error; err != nil {
 			return err
 		}
@@ -131,15 +165,16 @@ func (s *Service) CreatePrompt(content, note, createdBy string, activate bool) (
 	return created, err
 }
 
+// activatePrompt chỉ tắt các phiên bản cùng tính năng.
 func activatePrompt(tx *gorm.DB, id uint) error {
-	if err := tx.Model(&models.AIPrompt{}).Where("active = ?", true).Update("active", false).Error; err != nil {
+	var target models.AIPrompt
+	if err := tx.First(&target, "id = ?", id).Error; err != nil {
 		return err
 	}
-	result := tx.Model(&models.AIPrompt{}).Where("id = ?", id).Update("active", true)
-	if result.Error == nil && result.RowsAffected == 0 {
-		return gorm.ErrRecordNotFound
+	if err := tx.Model(&models.AIPrompt{}).Where("feature = ? AND active = ?", target.Feature, true).Update("active", false).Error; err != nil {
+		return err
 	}
-	return result.Error
+	return tx.Model(&models.AIPrompt{}).Where("id = ?", id).Update("active", true).Error
 }
 
 func (s *Service) ActivatePrompt(id uint) error {
@@ -200,10 +235,11 @@ type Spending struct {
 	TodayTokens int     `json:"today_tokens"`
 }
 
-func (s *Service) Spending() (Spending, error) {
+// Spending: chi phí và token hôm nay của một tính năng; chi phí tháng của cả API key.
+func (s *Service) Spending(feature string) (Spending, error) {
 	var spending Spending
 	now := time.Now()
-	err := s.db.Model(&models.AILog{}).Where("created_at >= ?", startOfDay(now)).
+	err := s.db.Model(&models.AILog{}).Where("feature = ? AND created_at >= ?", feature, startOfDay(now)).
 		Select("COALESCE(SUM(cost_usd), 0), COALESCE(SUM(prompt_tokens + completion_tokens), 0)").
 		Row().Scan(&spending.TodayCost, &spending.TodayTokens)
 	if err != nil {
@@ -215,15 +251,19 @@ func (s *Service) Spending() (Spending, error) {
 }
 
 // BudgetBlock trả lý do ngắt gọi model, hoặc chuỗi rỗng nếu còn trong hạn mức.
-func BudgetBlock(settings models.AISettings, spending Spending) (code, message string) {
+func BudgetBlock(settings models.AISettings, spending Spending, feature string) (code, message string) {
+	budget, tokens := settings.DailyBudgetUSD, settings.DailyTokenLimit
+	if feature == FeatureModeration {
+		budget, tokens = settings.ModerationDailyBudgetUSD, settings.ModerationDailyTokenLimit
+	}
 	switch {
 	case !settings.Enabled:
 		return "disabled", "Admin đang tắt AI"
-	case settings.DailyBudgetUSD > 0 && spending.TodayCost >= settings.DailyBudgetUSD:
+	case budget > 0 && spending.TodayCost >= budget:
 		return "daily_budget", "Đã chạm ngân sách ngày"
 	case settings.MonthlyBudgetUSD > 0 && spending.MonthCost >= settings.MonthlyBudgetUSD:
 		return "monthly_budget", "Đã chạm ngân sách tháng"
-	case settings.DailyTokenLimit > 0 && spending.TodayTokens >= settings.DailyTokenLimit:
+	case tokens > 0 && spending.TodayTokens >= tokens:
 		return "daily_tokens", "Đã chạm giới hạn token ngày"
 	}
 	return "", ""
@@ -269,6 +309,21 @@ func Cost(prices map[string]models.ModelPrice, model string, usage llm.Usage) fl
 func (s *Service) Create(entry *models.AILog) error { return s.db.Create(entry).Error }
 
 func (s *Service) Save(entry *models.AILog) error { return s.db.Save(entry).Error }
+
+// RecordDecision so quyết định cuối của Admin với lần kiểm tra gần nhất của AI cho sản phẩm.
+// Đồng ý (1): AI duyệt và Admin giữ duyệt, hoặc AI chuyển rà soát và Admin từ chối / ẩn.
+func (s *Service) RecordDecision(productID string, approved bool) error {
+	var entries []models.AILog
+	if err := s.db.Where("feature = ? AND product_id = ? AND status = ?", FeatureModeration, productID, models.AIStatusSuccess).
+		Order("created_at desc").Limit(1).Find(&entries).Error; err != nil || len(entries) == 0 {
+		return err
+	}
+	vote := -1
+	if approved == (len(entries[0].Flags) == 0) {
+		vote = 1
+	}
+	return s.db.Model(&models.AILog{}).Where("id = ?", entries[0].ID).Update("feedback", vote).Error
+}
 
 // Feedback chỉ nhận từ đúng IP đã tạo lượt đó.
 func (s *Service) Feedback(id uuid.UUID, ip string, vote int) error {

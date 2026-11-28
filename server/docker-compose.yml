@@ -59,6 +59,8 @@ services:
       DB_NAME: product_db
       JWT_SECRET: ${JWT_SECRET:-super-secret-streetvibe-jwt-key-2026}
       AI_SERVICE_URL: http://ai-service:8085
+      MEDIA_SERVICE_URL: http://media-service:8084
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
     # Không mở cổng ra máy ngoài: mọi yêu cầu đi qua API Gateway
     depends_on:
       postgres:

@@ -67,6 +67,10 @@ export function getGarmentType(product, sizeOptions = []) {
     return BOTTOM_CATEGORY.test(category) ? "bottom" : "top";
 }
 
+// Giới tính trong hồ sơ khách hàng; Admin và Supplier không có hồ sơ cá nhân nên được chọn tại chỗ
+export const profileGenderOf = (user) =>
+    user?.role === "customer" && SIZE_GENDERS.includes(user.gender) ? user.gender : "";
+
 // Trả null khi thiếu dữ liệu; size = null khi cân nặng vượt size lớn nhất của bảng.
 // Cân nặng quyết định size; nếu chiều cao ứng với size lớn hơn thì chỉ nới thêm tối đa 1 size.
 export function recommendSize({ gender, garment, heightCm, weightKg }) {

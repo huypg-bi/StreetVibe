@@ -4,6 +4,9 @@ import "../styles/sizeAdvisor.css";
 
 // Giải thích size đang được gợi ý theo hồ sơ, hoặc nhắc bổ sung dữ liệu còn thiếu.
 export default function ProfileSizeHint({ user, result, option, selectedName }) {
+    // Admin và Supplier không có hồ sơ cá nhân để cập nhật
+    if (user && user.role !== "customer") return null;
+
     if (!user) {
         return (
             <p className="size-advisor-hint">

@@ -1,95 +1,130 @@
-import { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { useAuth } from "../../auth/hooks/useAuth";
-import { getWishlist, removeWishlist } from "../api/productsApi";
-import { getErrorMessage, toast } from "../../../shared/utils/toast";
+import { getProduct } from "../api/productsApi";
+import { useWishlist } from "../hooks/useWishlist";
+import AtelierProductCard from "../components/AtelierProductCard";
+import "../styles/atelierBrutal.css";
+import "../styles/wishlist.css";
+
+// Luôn đọc sản phẩm trực tiếp để giá, giảm giá và tồn kho đúng với hiện tại.
+// Server chỉ trả sản phẩm đang bán, nên 404 nghĩa là đã bị ẩn hoặc xóa.
+async function loadDetail(id) {
+    try {
+        return [id, { product: await getProduct(id) }];
+    } catch (error) {
+        if (error.response?.status === 404) return [id, { gone: true }];
+        console.error("Không thể tải sản phẩm yêu thích:", error);
+        return [id, { failed: true }];
+    }
+}
+
+function WishlistItem({ id, detail, onRemove, onRetry }) {
+    const product = detail?.product;
+    const removeButton = (
+        <button type="button" className="btn-brutal-outline" onClick={() => onRemove(id)}>
+            BỎ YÊU THÍCH
+        </button>
+    );
+
+    if (product) {
+        return (
+            <div className="wishlist-item">
+                <AtelierProductCard product={product} />
+                <div className="wishlist-actions">
+                    <Link to={`/product/${id}`} className="btn-brutal">
+                        {product.is_sold_out ? "HẾT HÀNG // XEM" : "CHỌN SIZE"}
+                    </Link>
+                    {removeButton}
+                </div>
+            </div>
+        );
+    }
+
+    return (
+        <div className="wishlist-item">
+            <article className="wishlist-placeholder">
+                {!detail && <strong>[ĐANG TẢI]</strong>}
+                {detail?.gone && (
+                    <>
+                        <strong>[NGỪNG BÁN]</strong>
+                        <p>Sản phẩm này không còn được bán.</p>
+                    </>
+                )}
+                {detail?.failed && (
+                    <>
+                        <strong>[LỖI TẢI]</strong>
+                        <p>Chưa tải được sản phẩm này.</p>
+                        <button type="button" className="btn-brutal-outline" onClick={() => onRetry(id)}>THỬ LẠI</button>
+                    </>
+                )}
+            </article>
+            <div className="wishlist-actions">{removeButton}</div>
+        </div>
+    );
+}
 
 export default function WishlistPage() {
     const { token } = useAuth();
-    const navigate = useNavigate();
-    const [wishlist, setWishlist] = useState(null);
-
-    const load = useCallback(async () => {
-        const data = await getWishlist();
-        setWishlist(data?.result?.products || []);
-    }, []);
+    const { wishlistIds, status, toggleWishlist, reload } = useWishlist();
+    const [details, setDetails] = useState({}); // id -> { product } | { gone } | { failed }
 
     useEffect(() => {
-        if (!token) return;
-        // load() is an async refetch also reused by the remove handler below;
-        // its setState calls run after the await, not synchronously in this effect.
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        load().catch((error) => {
-            console.error(error);
-            toast.error("Không thể tải wishlist.");
+        const missing = wishlistIds.filter((id) => !details[id]);
+        if (missing.length === 0) return undefined;
+        let active = true;
+        Promise.all(missing.map(loadDetail)).then((entries) => {
+            if (active) setDetails((current) => ({ ...current, ...Object.fromEntries(entries) }));
         });
-    }, [token, load]);
+        return () => { active = false; };
+    }, [wishlistIds, details]);
 
+    const retry = (id) => setDetails((current) => ({ ...current, [id]: undefined }));
+
+    let content;
     if (!token) {
-        return (
-            <section className="shop-page">
-                <div className="shop-page-container">
-                    <h1 className="shop-page-title">My Wishlist</h1>
-                    <div className="wishlist-container">
-                        <div className="shop-empty-state">
-                            <p>Vui lòng đăng nhập để xem wishlist của bạn.</p>
-                            <Link to="/login">Đăng nhập</Link>
-                        </div>
-                    </div>
-                </div>
-            </section>
+        content = (
+            <div className="wishlist-state">
+                <p>Vui lòng đăng nhập để xem sản phẩm yêu thích của bạn.</p>
+                <Link to="/login" className="btn-brutal">ĐĂNG NHẬP</Link>
+            </div>
+        );
+    } else if (status === "loading") {
+        content = <div className="wishlist-state" role="status"><p>Đang tải danh sách...</p></div>;
+    } else if (status === "error") {
+        content = (
+            <div className="wishlist-state">
+                <p>Không thể tải danh sách yêu thích.</p>
+                <button type="button" className="btn-brutal" onClick={reload}>THỬ LẠI</button>
+            </div>
+        );
+    } else if (wishlistIds.length === 0) {
+        content = (
+            <div className="wishlist-state">
+                <p>Bạn chưa lưu sản phẩm nào. Bấm biểu tượng trái tim ở trang chi tiết sản phẩm để lưu lại.</p>
+                <Link to="/best-seller" className="btn-brutal">XEM CATALOG</Link>
+            </div>
+        );
+    } else {
+        content = (
+            <div className="wishlist-grid">
+                {wishlistIds.map((id) => (
+                    <WishlistItem key={id} id={id} detail={details[id]} onRemove={toggleWishlist} onRetry={retry} />
+                ))}
+            </div>
         );
     }
-
-    if (wishlist === null) return null;
-
-    if (wishlist.length === 0) {
-        return (
-            <section className="shop-page">
-                <div className="shop-page-container">
-                    <h1 className="shop-page-title">My Wishlist</h1>
-                    <div className="wishlist-container">
-                        <div className="shop-empty-state">
-                            <p>Wishlist của bạn đang trống.</p>
-                            <Link to="/">Tiếp tục mua sắm</Link>
-                        </div>
-                    </div>
-                </div>
-            </section>
-        );
-    }
-
-    const handleRemove = async (id) => {
-        try {
-            await removeWishlist(id);
-            toast.success("Đã xóa khỏi wishlist.");
-            await load();
-        } catch (error) {
-            console.error(error);
-            toast.error(getErrorMessage(error, "Không thể cập nhật wishlist."));
-        }
-    };
 
     return (
-        <section className="shop-page">
-            <div className="shop-page-container">
-                <h1 className="shop-page-title">My Wishlist</h1>
-
-                <div className="wishlist-container">
-                    {wishlist.map((item) => (
-                        <div className="wishlist-card" data-id={item._id} key={item._id}>
-                            <div className="wishlist-card-image" onClick={() => navigate(`/product/${item._id}`)}>
-                                <img src={item.image} alt={item.name} />
-                            </div>
-                            <div className="wishlist-card-info">
-                                <h4 onClick={() => navigate(`/product/${item._id}`)}>{item.name}</h4>
-                                <div className="price">${(item.price || 0).toFixed(2)}</div>
-                                <button className="wishlist-remove-btn" onClick={() => handleRemove(item._id)}>Remove</button>
-                            </div>
-                        </div>
-                    ))}
+        <main className="wishlist-page page-frames">
+            <div className="wishlist-header">
+                <div>
+                    <span>[SAVED ITEMS // WISHLIST]</span>
+                    <h1>Sản phẩm yêu thích</h1>
                 </div>
+                {token && status === "ready" && <p>{wishlistIds.length} SẢN PHẨM</p>}
             </div>
-        </section>
+            {content}
+        </main>
     );
 }

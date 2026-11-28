@@ -26,7 +26,7 @@ export default function AppRoutes() {
                 <Route
                     path="/profile"
                     element={
-                        <ProtectedRoute allowedRoles={["customer", "supplier", "admin"]}>
+                        <ProtectedRoute allowedRoles={["customer"]}>
                             <ProfilePage />
                         </ProtectedRoute>
                     }

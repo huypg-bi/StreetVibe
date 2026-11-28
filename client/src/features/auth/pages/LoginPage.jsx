@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, Lock, Mail } from "lucide-react";
+import { ArrowLeft, ArrowRight, Lock, Mail } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
 import googleIcon from "../../../assets/img/Google.png";
 import streetVibeLogo from "../../../assets/img/logo.png";
@@ -25,7 +25,7 @@ export default function LoginPage() {
                             <img src={streetVibeLogo} alt="" className="auth-wordmark-logo" />
                             <span>STREETVIBE<span className="auth-wordmark-slash"> / ARCHIVE</span></span>
                         </Link>
-                        <Link to="/" className="auth-back-link"><ArrowLeft size={13} /> BACK TO STORE</Link>
+                        <Link to="/" className="auth-back-link"><ArrowLeft size={16} /> BACK TO STORE</Link>
                     </div>
                     <span className="auth-topbar-ref">MEMBER ACCESS // 001</span>
                 </header>
@@ -106,7 +106,7 @@ export default function LoginPage() {
 
                         <div className="auth-form-footer">
                             <span>NEW TO STREETVIBE?</span>
-                            <Link to="/register">CREATE ACCOUNT <span aria-hidden="true">→</span></Link>
+                            <Link to="/register">CREATE ACCOUNT <ArrowRight size={16} /></Link>
                         </div>
 
                     </div>

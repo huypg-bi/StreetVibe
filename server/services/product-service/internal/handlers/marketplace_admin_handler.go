@@ -70,35 +70,6 @@ func (h *MarketplaceHandler) AdminInventory(c *gin.Context) {
 	})
 }
 
-func (h *MarketplaceHandler) ModerateProduct(c *gin.Context) {
-	if !requireRole(c, "admin") {
-		return
-	}
-	var product models.Product
-	if err := h.db.First(&product, "id = ?", c.Param("id")).Error; err != nil {
-		response.NotFound(c, "Không tìm thấy sản phẩm")
-		return
-	}
-	var req struct {
-		Status string `json:"status" binding:"required"`
-		Reason string `json:"reason"`
-	}
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Trạng thái không hợp lệ", err.Error())
-		return
-	}
-	switch req.Status {
-	case "APPROVED", "REJECTED", "HIDDEN":
-		product.Status = req.Status
-	default:
-		response.BadRequest(c, "Trạng thái kiểm duyệt không hợp lệ", "")
-		return
-	}
-	product.RejectionReason = req.Reason
-	h.db.Save(&product)
-	response.Success(c, http.StatusOK, "Cập nhật kiểm duyệt thành công", product)
-}
-
 func (h *MarketplaceHandler) AdminCreatePayout(c *gin.Context) {
 	if !requireRole(c, "admin") {
 		return
@@ -158,13 +129,15 @@ func (h *MarketplaceHandler) AdminDashboard(c *gin.Context) {
 	if !requireRole(c, "admin") {
 		return
 	}
-	var pendingSuppliers, pendingProducts, suborders int64
+	var pendingSuppliers, pendingProducts, reviewProducts, suborders int64
 	h.db.Model(&models.SupplierProfile{}).Where("status = 'PENDING'").Count(&pendingSuppliers)
 	h.db.Model(&models.Product{}).Where("status = 'PENDING'").Count(&pendingProducts)
+	h.db.Model(&models.Product{}).Where("status = ?", models.StatusNeedsReview).Count(&reviewProducts)
 	h.db.Model(&models.SubOrder{}).Where("fulfillment_status = 'PENDING'").Count(&suborders)
 	response.Success(c, http.StatusOK, "Lấy tổng quan admin thành công", gin.H{
 		"pending_suppliers": pendingSuppliers,
 		"pending_products":  pendingProducts,
+		"review_products":   reviewProducts,
 		"pending_suborders": suborders,
 	})
 }

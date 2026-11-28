@@ -1,5 +1,6 @@
 // Package outfit lọc sản phẩm theo lựa chọn của khách, ghép thành các bộ hợp lệ và tính giá.
-// AI chỉ được chọn trong các bộ do package này tạo ra, nên không thể bịa sản phẩm hay giá.
+// Mọi yêu cầu của khách được kiểm tra ở đây; AI chỉ được chọn trong các bộ do package này tạo ra,
+// nên không thể bịa sản phẩm, giá hay đưa ra bộ lệch yêu cầu.
 package outfit
 
 import (
@@ -28,11 +29,18 @@ const (
 	PriceBudget = "budget"
 )
 
+// Tông màu chỉ xét trên áo, quần và giày
+const (
+	ToneAny     = "any"
+	ToneNeutral = "neutral" // cả ba món đều trung tính
+	ToneAccent  = "accent"  // đúng một món mang màu nổi
+)
+
 const (
 	StatusOK          = "ok"
 	StatusMissing     = "missing"     // nhãn đã chọn thiếu món, có thể bù bằng nhãn khác
-	StatusUnavailable = "unavailable" // không nhãn nào có món phù hợp size
-	StatusNoMatch     = "no_match"    // có đủ món nhưng không đạt điều kiện giá
+	StatusUnavailable = "unavailable" // không nhãn nào có món phù hợp
+	StatusNoMatch     = "no_match"    // có đủ món nhưng không đạt điều kiện
 )
 
 // Thứ tự hiển thị và ghép; ba món đầu là bắt buộc
@@ -42,10 +50,16 @@ var slotLabels = map[Slot]string{
 	SlotTop: "áo", SlotBottom: "quần", SlotShoes: "giày", SlotSocks: "tất", SlotAccessory: "phụ kiện",
 }
 
+var neutralColors = []string{"Đen", "Trắng", "Xám", "Be"}
+
 const (
-	maxCoreOptions     = 12
+	MaxOutfits = 3 // số bộ trả cho khách mỗi lượt
+
+	bestTolerance      = 1.10 // "Giá tốt nhất" thiếu bộ thì nhận thêm bộ đắt hơn tối đa 10%
+	maxCoreOptions     = 20   // số sản phẩm tối đa mỗi vị trí đem ghép
 	maxOptionalOptions = 6
-	maxCandidates      = 6
+	maxChoiceSets      = 8  // số tổ hợp sản phẩm đưa cho AI lựa trong một nhóm ưu tiên
+	maxCandidates      = 12 // tổng số bộ gửi cho AI, để tiết kiệm token
 )
 
 type Preferences struct {
@@ -58,9 +72,10 @@ type Preferences struct {
 	PriceMode        string
 	Budget           float64
 	SportID          string
+	SportName        string
 	IncludeSocks     bool
 	IncludeAccessory bool
-	AnchorColorID    string
+	ColorTone        string
 }
 
 type Item struct {
@@ -76,18 +91,18 @@ type Item struct {
 	Price     float64 `json:"price"`      // giá bán
 	SalePrice float64 `json:"sale_price"` // giá khách trả lúc này
 	OnSale    bool    `json:"on_sale"`
-	IsAnchor  bool    `json:"is_anchor"`
 	Note      string  `json:"note,omitempty"`
 	sportID   string
 }
 
 type Outfit struct {
-	Items      []Item  `json:"items"`
-	Total      float64 `json:"total"`
-	ListTotal  float64 `json:"list_total"`
-	Savings    float64 `json:"savings"`
-	SaleCount  int     `json:"-"`
-	SportCount int     `json:"-"`
+	Items     []Item   `json:"items"`
+	Total     float64  `json:"total"`
+	ListTotal float64  `json:"list_total"`
+	Savings   float64  `json:"savings"`
+	Labels    []string `json:"labels"` // bộ này đáp ứng yêu cầu tới mức nào
+	Reason    string   `json:"reason"` // lời giải thích của AI
+	Set       int      `json:"-"`      // các bộ cùng sản phẩm, chỉ khác màu, chung số này
 }
 
 type Result struct {
@@ -95,7 +110,8 @@ type Result struct {
 	Message    string
 	Missing    []string
 	Notes      []string
-	Candidates []Outfit // xếp từ phù hợp nhất
+	Candidates []Outfit
+	Positions  [][]int // mỗi bộ trả cho khách được chọn trong các vị trí này của Candidates
 }
 
 var (
@@ -242,101 +258,125 @@ func isRequired(slot Slot) bool {
 	return slot == SlotTop || slot == SlotBottom || slot == SlotShoes
 }
 
-// Build ghép các bộ đồ quanh sản phẩm đang xem (anchor).
-func Build(products []models.Product, anchor models.Product, prefs Preferences) Result {
-	anchorSlot, ok := SlotOf(anchor.Category)
-	if !ok {
-		return Result{Status: StatusUnavailable, Message: "Sản phẩm này chưa thuộc nhóm có thể ghép outfit."}
+func isNeutral(color string) bool {
+	color = strings.TrimSpace(color)
+	for _, neutral := range neutralColors {
+		if strings.EqualFold(color, neutral) {
+			return true
+		}
 	}
+	return false
+}
 
-	anchorItems := itemsFor(anchor, anchorSlot, prefs)
-	if len(anchorItems) == 0 {
-		return Result{Status: StatusUnavailable, Message: fmt.Sprintf(
-			"Sản phẩm đang xem không còn hàng đúng size của bạn (%s).", sizeText(anchorSlot, prefs))}
-	}
-	// Giữ màu khách đang xem nếu màu đó có đúng size
-	for _, variant := range anchor.Variants {
-		if variant.ColorID.String() != prefs.AnchorColorID || variant.Color == nil {
-			continue
-		}
-		for _, item := range anchorItems {
-			if item.Color == variant.Color.Name {
-				anchorItems = []Item{item}
-				break
-			}
-		}
-		break
-	}
-	for i := range anchorItems {
-		anchorItems[i].IsAnchor = true
-		// Khách đang chủ động xem món này nên vẫn giữ, chỉ báo cho biết
-		if !fitsGender(anchor, prefs.Gender) {
-			anchorItems[i].Note = strings.TrimSpace(anchorItems[i].Note + " Sản phẩm này dành cho " + anchor.Gender + ".")
-		}
-	}
+// option là một sản phẩm cùng các màu dùng được. Giá, giảm giá và môn thể thao giống nhau ở mọi màu.
+type option struct{ items []Item }
 
-	preferred := map[Slot][]Item{}
-	others := map[Slot][]Item{}
+func (o option) first() Item { return o.items[0] }
+
+func (o option) has(neutral bool) bool {
+	for _, item := range o.items {
+		if isNeutral(item.Color) == neutral {
+			return true
+		}
+	}
+	return false
+}
+
+// productSet là một tổ hợp sản phẩm, chưa chọn màu.
+type productSet struct {
+	parts  []option
+	total  float64
+	list   float64
+	sales  int
+	sports int
+	tier   int // số nhỏ đáp ứng yêu cầu sát hơn
+}
+
+// Build ghép các bộ đồ đúng yêu cầu của khách.
+func Build(products []models.Product, prefs Preferences) Result {
+	preferred := map[Slot][]option{}
+	others := map[Slot][]option{}
 	for _, product := range products {
 		slot, ok := SlotOf(product.Category)
-		if !ok || slot == anchorSlot || product.ID == anchor.ID || !fitsGender(product, prefs.Gender) {
+		if !ok || !fitsGender(product, prefs.Gender) {
 			continue
 		}
 		items := itemsFor(product, slot, prefs)
+		if prefs.ColorTone == ToneNeutral && isRequired(slot) {
+			neutral := items[:0]
+			for _, item := range items {
+				if isNeutral(item.Color) {
+					neutral = append(neutral, item)
+				}
+			}
+			items = neutral
+		}
+		if len(items) == 0 {
+			continue
+		}
 		if inBrands(product.Brand, prefs.Brands) {
-			preferred[slot] = append(preferred[slot], items...)
+			preferred[slot] = append(preferred[slot], option{items})
 		} else {
-			others[slot] = append(others[slot], items...)
+			others[slot] = append(others[slot], option{items})
 		}
 	}
 
 	result := Result{Status: StatusOK}
-	pools := map[Slot][]Item{anchorSlot: anchorItems}
+	var slots []Slot
+	pools := map[Slot][]option{}
 	var fillable, unavailable []Slot
 	for _, slot := range slotOrder {
-		if slot == anchorSlot ||
-			(slot == SlotSocks && !prefs.IncludeSocks) ||
-			(slot == SlotAccessory && !prefs.IncludeAccessory) {
+		if (slot == SlotSocks && !prefs.IncludeSocks) || (slot == SlotAccessory && !prefs.IncludeAccessory) {
 			continue
 		}
-		items := preferred[slot]
-		if len(items) == 0 && len(others[slot]) > 0 {
+		options := preferred[slot]
+		if len(options) == 0 && len(others[slot]) > 0 {
 			// Món tuỳ chọn được tự bù; món bắt buộc phải hỏi khách trước
-			if prefs.AllowOtherBrands || !isRequired(slot) {
-				items = others[slot]
-				for i := range items {
-					items[i].Note = strings.TrimSpace(items[i].Note + " Bù từ nhãn khác.")
-				}
-			} else {
+			if !prefs.AllowOtherBrands && isRequired(slot) {
 				fillable = append(fillable, slot)
 				continue
 			}
+			options = others[slot]
+			for _, entry := range options {
+				for i := range entry.items {
+					entry.items[i].Note = strings.TrimSpace(entry.items[i].Note + " Bù từ nhãn khác.")
+				}
+			}
 		}
-		if len(items) == 0 {
+		if len(options) == 0 {
 			if isRequired(slot) {
 				unavailable = append(unavailable, slot)
 			} else {
-				result.Notes = append(result.Notes, fmt.Sprintf("Chưa có %s phù hợp nên bộ này không kèm %s.", slotLabels[slot], slotLabels[slot]))
+				result.Notes = append(result.Notes, fmt.Sprintf("Chưa có %s phù hợp nên các bộ không kèm %s.", slotLabels[slot], slotLabels[slot]))
 			}
 			continue
 		}
-		pools[slot] = limitOptions(items, slot, prefs)
+		slots = append(slots, slot)
+		pools[slot] = limitOptions(options, slot, prefs)
 	}
 
+	toneText := ""
+	if prefs.ColorTone == ToneNeutral {
+		toneText = " tông trung tính"
+	}
 	if len(unavailable) > 0 {
 		parts := make([]string, len(unavailable))
 		for i, slot := range unavailable {
 			parts[i] = fmt.Sprintf("%s (%s)", slotLabels[slot], sizeText(slot, prefs))
 		}
 		return Result{Status: StatusUnavailable, Missing: labels(unavailable),
-			Message: "Chưa có sản phẩm còn hàng cho: " + strings.Join(parts, ", ") + "."}
+			Message: fmt.Sprintf("Chưa có sản phẩm còn hàng%s cho: %s.", toneText, strings.Join(parts, ", "))}
 	}
 	if len(fillable) > 0 {
 		return Result{Status: StatusMissing, Missing: labels(fillable), Message: fmt.Sprintf(
-			"Nhãn bạn chọn chưa có %s đúng size.", strings.Join(labels(fillable), ", "))}
+			"Nhãn bạn chọn chưa có %s đúng size%s.", strings.Join(labels(fillable), ", "), toneText)}
 	}
 
-	return selectOutfits(combine(pools), prefs, result)
+	sets := combine(slots, pools, prefs)
+	if len(sets) == 0 {
+		return Result{Status: StatusNoMatch, Message: "Không ghép được bộ có đúng 1 món màu nổi. Hãy chọn thêm nhãn hoặc đổi tông màu."}
+	}
+	return selectOutfits(sets, prefs, result)
 }
 
 func labels(slots []Slot) []string {
@@ -363,153 +403,255 @@ func matchesSport(item Item, prefs Preferences) bool {
 	return prefs.SportID != "" && item.sportID == prefs.SportID
 }
 
-// limitOptions giữ số lựa chọn vừa phải, ưu tiên theo kiểu giá nhưng luôn còn món rẻ nhất.
-func limitOptions(items []Item, slot Slot, prefs Preferences) []Item {
+// limitOptions giữ số sản phẩm vừa phải, ưu tiên theo kiểu giá, và luôn còn món rẻ nhất
+// cùng món rẻ nhất của mỗi loại màu để điều kiện giá và tông màu không bị sai.
+func limitOptions(options []option, slot Slot, prefs Preferences) []option {
 	limit := maxCoreOptions
 	if !isRequired(slot) {
 		limit = maxOptionalOptions
 	}
-	sorted := append([]Item(nil), items...)
-	sort.SliceStable(sorted, func(i, j int) bool {
-		a, b := sorted[i], sorted[j]
-		if prefs.PriceMode == PriceSale && a.OnSale != b.OnSale {
-			return a.OnSale
-		}
-		if prefs.PriceMode != PriceBest && matchesSport(a, prefs) != matchesSport(b, prefs) {
-			return matchesSport(a, prefs)
-		}
+	byPrice := func(a, b Item) bool {
 		if a.SalePrice != b.SalePrice {
 			return a.SalePrice < b.SalePrice
 		}
 		if matchesSport(a, prefs) != matchesSport(b, prefs) {
 			return matchesSport(a, prefs)
 		}
-		return a.Name < b.Name
+		if a.Name != b.Name {
+			return a.Name < b.Name
+		}
+		return a.ProductID < b.ProductID
+	}
+	sorted := append([]option(nil), options...)
+	sort.SliceStable(sorted, func(i, j int) bool { return byPrice(sorted[i].first(), sorted[j].first()) })
+	var required []option // theo thứ tự giá tăng dần
+	var neutral, accent bool
+	for i, entry := range sorted {
+		keep := i == 0
+		if !neutral && entry.has(true) {
+			neutral, keep = true, true
+		}
+		if !accent && entry.has(false) {
+			accent, keep = true, true
+		}
+		if keep {
+			required = append(required, entry)
+		}
+	}
+
+	sort.SliceStable(sorted, func(i, j int) bool {
+		a, b := sorted[i].first(), sorted[j].first()
+		if prefs.PriceMode == PriceSale && a.OnSale != b.OnSale {
+			return a.OnSale
+		}
+		if prefs.PriceMode != PriceBest && matchesSport(a, prefs) != matchesSport(b, prefs) {
+			return matchesSport(a, prefs)
+		}
+		return byPrice(a, b)
 	})
 	if len(sorted) <= limit {
 		return sorted
 	}
-	cheapest := sorted[0]
-	for _, item := range sorted {
-		if item.SalePrice < cheapest.SalePrice {
-			cheapest = item
+	kept := required
+	taken := map[string]bool{}
+	for _, entry := range kept {
+		taken[entry.first().ProductID] = true
+	}
+	for _, entry := range sorted {
+		if len(kept) >= limit {
+			break
+		}
+		if !taken[entry.first().ProductID] {
+			kept = append(kept, entry)
 		}
 	}
-	kept := sorted[:limit]
-	for _, item := range kept {
-		if item.VariantID == cheapest.VariantID {
-			return kept
-		}
-	}
-	kept[limit-1] = cheapest
 	return kept
 }
 
-func combine(pools map[Slot][]Item) []Outfit {
-	combos := [][]Item{{}}
-	for _, slot := range slotOrder {
-		items, ok := pools[slot]
-		if !ok {
+// singleAccentPossible: có cách chọn màu để đúng một trong ba món chính mang màu nổi.
+func singleAccentPossible(core []option) bool {
+	for i := range core {
+		if !core[i].has(false) {
 			continue
 		}
-		next := make([][]Item, 0, len(combos)*len(items))
-		for _, combo := range combos {
-			for _, item := range items {
-				next = append(next, append(append([]Item(nil), combo...), item))
+		rest := true
+		for j := range core {
+			if j != i && !core[j].has(true) {
+				rest = false
 			}
 		}
-		combos = next
-	}
-	outfits := make([]Outfit, len(combos))
-	for i, items := range combos {
-		outfit := Outfit{Items: items}
-		for _, item := range items {
-			outfit.Total += item.SalePrice
-			outfit.ListTotal += item.Price
-			if item.OnSale {
-				outfit.SaleCount++
-			}
+		if rest {
+			return true
 		}
-		outfit.Savings = math.Max(0, outfit.ListTotal-outfit.Total)
-		outfits[i] = outfit
 	}
-	return outfits
+	return false
 }
 
-func selectOutfits(outfits []Outfit, prefs Preferences, result Result) Result {
-	if len(outfits) == 0 {
-		return Result{Status: StatusUnavailable, Message: "Chưa ghép được bộ nào."}
-	}
-	for i := range outfits {
-		for _, item := range outfits[i].Items {
-			if matchesSport(item, prefs) {
-				outfits[i].SportCount++
+// combine ghép mọi tổ hợp sản phẩm đạt tông màu. Ba vị trí bắt buộc luôn đứng đầu slots.
+func combine(slots []Slot, pools map[Slot][]option, prefs Preferences) []productSet {
+	var sets []productSet
+	parts := make([]option, len(slots))
+	var walk func(depth int)
+	walk = func(depth int) {
+		if depth == 3 && prefs.ColorTone == ToneAccent && !singleAccentPossible(parts[:3]) {
+			return
+		}
+		if depth == len(slots) {
+			set := productSet{parts: append([]option(nil), parts...)}
+			for _, part := range parts {
+				item := part.first()
+				set.total += item.SalePrice
+				set.list += item.Price
+				if item.OnSale {
+					set.sales++
+				}
+				if matchesSport(item, prefs) {
+					set.sports++
+				}
 			}
+			sets = append(sets, set)
+			return
+		}
+		for _, entry := range pools[slots[depth]] {
+			parts[depth] = entry
+			walk(depth + 1)
 		}
 	}
-	cheapest := outfits[0].Total
-	for _, outfit := range outfits {
-		cheapest = math.Min(cheapest, outfit.Total)
+	walk(0)
+	return sets
+}
+
+// selectOutfits lọc theo kiểu giá và môn thể thao, chia nhóm ưu tiên rồi tạo danh sách cho AI lựa.
+func selectOutfits(sets []productSet, prefs Preferences, result Result) Result {
+	cheapest := sets[0].total
+	mostSales := 0
+	for _, set := range sets {
+		cheapest = math.Min(cheapest, set.total)
+		mostSales = max(mostSales, set.sales)
 	}
 
-	var matched []Outfit
-	switch prefs.PriceMode {
-	case PriceSale:
-		most := 0
-		for _, outfit := range outfits {
-			if outfit.SaleCount > most {
-				most = outfit.SaleCount
+	// priceTier: 0 đúng yêu cầu giá, 1 phần nới thêm, -1 loại
+	priceTier := func(set productSet) int {
+		switch prefs.PriceMode {
+		case PriceSale:
+			if set.sales == mostSales {
+				return 0
+			}
+		case PriceBudget:
+			if set.total <= prefs.Budget {
+				return 0
+			}
+		default:
+			if set.total-cheapest < 1 {
+				return 0
+			}
+			if set.total <= cheapest*bestTolerance+0.001 {
+				return 1
 			}
 		}
-		if most == 0 {
-			return Result{Status: StatusNoMatch, Message: "Hiện không có món đang giảm giá phù hợp. Hãy thử kiểu giá khác."}
-		}
-		for _, outfit := range outfits {
-			if outfit.SaleCount == most {
-				matched = append(matched, outfit)
-			}
-		}
-	case PriceBudget:
-		for _, outfit := range outfits {
-			if outfit.Total <= prefs.Budget {
-				matched = append(matched, outfit)
-			}
-		}
-		if len(matched) == 0 {
-			message := fmt.Sprintf("Ngân sách chưa đủ. Bộ rẻ nhất phù hợp là %s.", formatVnd(cheapest))
-			if prefs.IncludeSocks || prefs.IncludeAccessory {
-				message += " Bạn có thể bỏ chọn tất hoặc phụ kiện."
-			}
-			return Result{Status: StatusNoMatch, Message: message}
-		}
-	default: // PriceBest: chỉ lấy các bộ rẻ nhất
-		for _, outfit := range outfits {
-			if outfit.Total-cheapest < 1 {
-				matched = append(matched, outfit)
-			}
-		}
+		return -1
+	}
+	if prefs.PriceMode == PriceSale && mostSales == 0 {
+		return Result{Status: StatusNoMatch, Message: "Hiện không có món đang giảm giá phù hợp. Hãy thử kiểu giá khác."}
 	}
 
-	sort.SliceStable(matched, func(i, j int) bool {
-		a, b := matched[i], matched[j]
-		if a.SportCount != b.SportCount {
-			return a.SportCount > b.SportCount
+	var matched []productSet
+	mostSports, cheapestSports := 0, 0 // số món đúng môn tối đa: trong mọi bộ đạt giá, và trong nhóm đúng giá nhất
+	for _, set := range sets {
+		tier := priceTier(set)
+		if tier < 0 {
+			continue
 		}
-		if a.Savings != b.Savings {
-			return a.Savings > b.Savings
+		mostSports = max(mostSports, set.sports)
+		if tier == 0 {
+			cheapestSports = max(cheapestSports, set.sports)
 		}
-		return a.Total < b.Total
+		set.tier = tier
+		matched = append(matched, set)
+	}
+	if len(matched) == 0 {
+		message := fmt.Sprintf("Ngân sách chưa đủ. Bộ rẻ nhất phù hợp là %s.", formatVnd(cheapest))
+		if prefs.IncludeSocks || prefs.IncludeAccessory {
+			message += " Bạn có thể bỏ chọn tất hoặc phụ kiện."
+		}
+		return Result{Status: StatusNoMatch, Message: message}
+	}
+
+	// Môn thể thao: được ít hơn bộ nhiều nhất tối đa 1 món. Riêng bộ đúng môn nhất trong nhóm
+	// đúng giá nhất luôn được giữ, vì yêu cầu về giá đứng trước.
+	eligible := matched[:0]
+	for _, set := range matched {
+		keep := set.sports >= mostSports-1 || (set.tier == 0 && set.sports == cheapestSports)
+		if prefs.SportID != "" && !keep {
+			continue
+		}
+		set.tier *= len(slotOrder) + 1
+		if prefs.SportID != "" {
+			set.tier += mostSports - set.sports
+		}
+		eligible = append(eligible, set)
+	}
+
+	sort.SliceStable(eligible, func(i, j int) bool {
+		a, b := eligible[i], eligible[j]
+		if a.tier != b.tier {
+			return a.tier < b.tier
+		}
+		if prefs.PriceMode != PriceBest {
+			if left, right := a.list-a.total, b.list-b.total; left != right {
+				return left > right
+			}
+		}
+		return a.total < b.total
 	})
-	result.Candidates = diverse(matched, maxCandidates)
+
+	chosen, needs := shortlist(eligible)
+	result.Candidates, result.Positions = candidates(chosen, needs, prefs, cheapest)
+
+	if count := len(result.Positions); count < MaxOutfits {
+		result.Notes = append(result.Notes, fmt.Sprintf("Chỉ có %d bộ đúng với yêu cầu của bạn.", count))
+	}
+	if prefs.SportID != "" && mostSports == 0 && !hasSport(chosen) {
+		result.Notes = append(result.Notes, strings.TrimSpace("Chưa ghép được bộ có món đúng môn "+prefs.SportName)+" trong yêu cầu này.")
+	}
 	return result
 }
 
-// diverse chọn các bộ khác nhau rõ rệt (khác ít nhất 2 món) trước, rồi mới bù bộ gần giống.
-func diverse(sorted []Outfit, limit int) []Outfit {
-	var picked []Outfit
+func hasSport(groups [][]productSet) bool {
+	for _, group := range groups {
+		for _, set := range group {
+			if set.sports > 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// shortlist lấy lần lượt từng nhóm ưu tiên tới khi đủ số bộ. needs[i] là số bộ phải chọn trong nhóm i,
+// nên bộ ở nhóm sát yêu cầu hơn không bao giờ bị AI bỏ qua.
+func shortlist(sorted []productSet) (groups [][]productSet, needs []int) {
+	remaining := MaxOutfits
+	for start := 0; start < len(sorted) && remaining > 0; {
+		end := start
+		for end < len(sorted) && sorted[end].tier == sorted[start].tier {
+			end++
+		}
+		group := diverse(sorted[start:end], maxChoiceSets)
+		need := min(remaining, len(group))
+		groups, needs = append(groups, group), append(needs, need)
+		remaining -= need
+		start = end
+	}
+	return groups, needs
+}
+
+// diverse chọn các tổ hợp khác nhau rõ rệt (khác ít nhất 2 sản phẩm) trước, rồi mới bù tổ hợp gần giống.
+func diverse(sorted []productSet, limit int) []productSet {
+	var picked []productSet
 	used := make([]bool, len(sorted))
 	for _, minDifference := range []int{2, 1} {
-		for i, outfit := range sorted {
+		for i, set := range sorted {
 			if len(picked) >= limit {
 				return picked
 			}
@@ -518,13 +660,13 @@ func diverse(sorted []Outfit, limit int) []Outfit {
 			}
 			distinct := true
 			for _, other := range picked {
-				if difference(outfit, other) < minDifference {
+				if difference(set, other) < minDifference {
 					distinct = false
 					break
 				}
 			}
 			if distinct {
-				picked = append(picked, outfit)
+				picked = append(picked, set)
 				used[i] = true
 			}
 		}
@@ -532,18 +674,165 @@ func diverse(sorted []Outfit, limit int) []Outfit {
 	return picked
 }
 
-func difference(a, b Outfit) int {
+// difference đếm số sản phẩm của a không có trong b; đổi màu không tính là khác.
+func difference(a, b productSet) int {
 	ids := map[string]bool{}
-	for _, item := range b.Items {
-		ids[item.VariantID] = true
+	for _, part := range b.parts {
+		ids[part.first().ProductID] = true
 	}
 	count := 0
-	for _, item := range a.Items {
-		if !ids[item.VariantID] {
+	for _, part := range a.parts {
+		if !ids[part.first().ProductID] {
 			count++
 		}
 	}
 	return count
+}
+
+// candidates chọn màu cho từng tổ hợp: mỗi tổ hợp có bản phối đẹp nhất, còn chỗ thì thêm bản phối khác.
+func candidates(groups [][]productSet, needs []int, prefs Preferences, cheapest float64) ([]Outfit, [][]int) {
+	total := 0
+	for _, group := range groups {
+		total += len(group)
+	}
+	extra := max(0, maxCandidates-total)
+
+	var outfits []Outfit
+	var positions [][]int
+	set := 0
+	for g, group := range groups {
+		colorings := make([][][]Item, len(group))
+		for i, entry := range group {
+			colorings[i] = colorVariants(entry, prefs.ColorTone, 1+extra)
+		}
+		first := len(outfits)
+		// Vòng đầu lấy bản phối đẹp nhất của mọi tổ hợp, các vòng sau thêm màu khác nếu còn chỗ
+		for round, added := 0, true; added && (round == 0 || extra > 0); round++ {
+			added = false
+			for i, entry := range group {
+				if round >= len(colorings[i]) || (round > 0 && extra == 0) {
+					continue
+				}
+				if round > 0 {
+					extra--
+				}
+				outfits = append(outfits, newOutfit(entry, colorings[i][round], set+i+1, prefs, cheapest))
+				added = true
+			}
+		}
+		set += len(group)
+		allowed := make([]int, 0, len(outfits)-first)
+		for i := first; i < len(outfits); i++ {
+			allowed = append(allowed, i)
+		}
+		for range needs[g] {
+			positions = append(positions, allowed)
+		}
+	}
+	return outfits, positions
+}
+
+// colorVariants trả tối đa limit cách chọn màu đạt tông yêu cầu, bản hài hoà nhất đứng trước.
+func colorVariants(set productSet, tone string, limit int) [][]Item {
+	type scored struct {
+		items []Item
+		score int
+	}
+	var best []scored
+	items := make([]Item, len(set.parts))
+	var walk func(depth int)
+	walk = func(depth int) {
+		if depth == len(set.parts) {
+			if tone == ToneAccent {
+				accents := 0
+				for _, item := range items {
+					if isRequired(item.Slot) && !isNeutral(item.Color) {
+						accents++
+					}
+				}
+				if accents != 1 {
+					return
+				}
+			}
+			entry := scored{append([]Item(nil), items...), clash(items)}
+			at := sort.Search(len(best), func(i int) bool { return best[i].score > entry.score })
+			best = append(best[:at], append([]scored{entry}, best[at:]...)...)
+			if len(best) > limit {
+				best = best[:limit]
+			}
+			return
+		}
+		for _, item := range set.parts[depth].items {
+			items[depth] = item
+			walk(depth + 1)
+		}
+	}
+	walk(0)
+	out := make([][]Item, len(best))
+	for i, entry := range best {
+		out[i] = entry.items
+	}
+	return out
+}
+
+// clash chấm độ lệch màu theo cùng quy tắc phối trong prompt của stylist; càng thấp càng hài hoà.
+func clash(items []Item) int {
+	colors := map[Slot]string{}
+	coreAccents, allColors := map[string]bool{}, map[string]bool{}
+	for _, item := range items {
+		color := strings.ToLower(item.Color)
+		colors[item.Slot] = color
+		allColors[color] = true
+		if isRequired(item.Slot) && !isNeutral(color) {
+			coreAccents[color] = true
+		}
+	}
+	score := len(allColors)
+	if len(coreAccents) > 1 {
+		score += (len(coreAccents) - 1) * 100
+	}
+	for _, item := range items {
+		color := strings.ToLower(item.Color)
+		if !isRequired(item.Slot) && !isNeutral(color) && !coreAccents[color] {
+			score += 50
+		}
+	}
+	if !isNeutral(colors[SlotTop]) && !isNeutral(colors[SlotBottom]) {
+		score += 20
+	}
+	if shoes := colors[SlotShoes]; !isNeutral(shoes) && shoes != colors[SlotTop] && shoes != colors[SlotBottom] {
+		score += 10
+	}
+	return score
+}
+
+func newOutfit(set productSet, items []Item, number int, prefs Preferences, cheapest float64) Outfit {
+	outfit := Outfit{
+		Items: items, Total: set.total, ListTotal: set.list,
+		Savings: math.Max(0, set.list-set.total), Set: number,
+	}
+	switch prefs.PriceMode {
+	case PriceSale:
+		outfit.Labels = append(outfit.Labels, fmt.Sprintf("%d/%d món đang giảm giá", set.sales, len(items)))
+	case PriceBudget:
+		if left := prefs.Budget - set.total; left >= 1 {
+			outfit.Labels = append(outfit.Labels, "Còn dư "+formatVnd(left))
+		} else {
+			outfit.Labels = append(outfit.Labels, "Vừa đủ ngân sách")
+		}
+	default:
+		if set.total-cheapest < 1 {
+			outfit.Labels = append(outfit.Labels, "Rẻ nhất")
+		} else {
+			percent := math.Ceil((set.total/cheapest-1)*100 - 0.001)
+			outfit.Labels = append(outfit.Labels, fmt.Sprintf("Đắt hơn %.0f%%", math.Max(1, percent)))
+		}
+	}
+	if prefs.SportID != "" {
+		outfit.Labels = append(outfit.Labels, strings.TrimSpace(
+			fmt.Sprintf("%d/%d món đúng môn %s", set.sports, len(items), prefs.SportName)))
+	}
+	return outfit
 }
 
 func formatVnd(value float64) string {
@@ -551,5 +840,5 @@ func formatVnd(value float64) string {
 	for i := len(digits) - 3; i > 0; i -= 3 {
 		digits = digits[:i] + "." + digits[i:]
 	}
-	return digits + " ₫"
+	return digits + "₫"
 }

@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"errors"
 	"net/http"
 	"strconv"
 
@@ -139,52 +138,4 @@ func (h *ProductHandler) GetBestSellers(c *gin.Context) {
 		"items": products,
 		"count": len(products),
 	})
-}
-
-func (h *ProductHandler) Create(c *gin.Context) {
-	var dto services.ProductDTO
-	if err := c.ShouldBindJSON(&dto); err != nil {
-		response.BadRequest(c, "Dữ liệu tạo sản phẩm không hợp lệ", err.Error())
-		return
-	}
-
-	product, err := h.service.CreateProduct(&dto)
-	if err != nil {
-		if errors.Is(err, services.ErrInvalidProductColor) {
-			response.BadRequest(c, "Mã màu không hợp lệ", err.Error())
-			return
-		}
-		response.InternalError(c, "Lỗi khi tạo sản phẩm: "+err.Error())
-		return
-	}
-	response.Success(c, http.StatusCreated, "Tạo sản phẩm thành công", product)
-}
-
-func (h *ProductHandler) Update(c *gin.Context) {
-	id := c.Param("id")
-	var dto services.ProductDTO
-	if err := c.ShouldBindJSON(&dto); err != nil {
-		response.BadRequest(c, "Dữ liệu cập nhật sản phẩm không hợp lệ", err.Error())
-		return
-	}
-
-	product, err := h.service.UpdateProduct(id, &dto)
-	if err != nil {
-		if errors.Is(err, services.ErrInvalidProductColor) {
-			response.BadRequest(c, "Mã màu không hợp lệ", err.Error())
-			return
-		}
-		response.InternalError(c, "Lỗi khi cập nhật sản phẩm: "+err.Error())
-		return
-	}
-	response.Success(c, http.StatusOK, "Cập nhật sản phẩm thành công", product)
-}
-
-func (h *ProductHandler) Delete(c *gin.Context) {
-	id := c.Param("id")
-	if err := h.service.DeleteProduct(id); err != nil {
-		response.InternalError(c, "Lỗi khi xóa sản phẩm: "+err.Error())
-		return
-	}
-	response.Success(c, http.StatusOK, "Xóa sản phẩm thành công", nil)
 }

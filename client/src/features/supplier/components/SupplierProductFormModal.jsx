@@ -62,6 +62,7 @@ export default function SupplierProductFormModal({ product, categories, attribut
         setSubmitting(true);
         let target = savedProduct;
         let productSaved = false;
+        let needsApproval = false;
         try {
             // Không chọn ảnh mới khi sửa thì giữ ảnh hiện tại
             let images = currentImages;
@@ -90,12 +91,15 @@ export default function SupplierProductFormModal({ product, categories, attribut
                 if (!target?.id) throw new Error("Không nhận được sản phẩm vừa tạo.");
                 setCreatedProduct(target);
             } else if (changed) {
-                await updateSupplierProduct(target.id, payload);
+                const updated = await updateSupplierProduct(target.id, payload);
+                // Server quyết định có phải duyệt lại không
+                needsApproval = ["PENDING", "NEEDS_REVIEW"].includes(updated?.status);
             }
             productSaved = changed;
-            const { added } = await options.save(target);
-            // Đổi thông tin hoặc thêm màu/size mới thì Admin phải duyệt lại
-            await onSaved({ needsApproval: changed || added > 0 });
+            const { variantsChanged } = await options.save(target);
+            // Sản phẩm bị từ chối: sửa màu, size cũng là gửi lại
+            needsApproval ||= variantsChanged && product?.status === "REJECTED";
+            await onSaved({ needsApproval });
         } catch (err) {
             console.error("Không thể lưu sản phẩm Supplier:", err);
             const reason = getErrorMessage(err, "Không thể lưu sản phẩm.");
@@ -118,6 +122,11 @@ export default function SupplierProductFormModal({ product, categories, attribut
             wide
         >
             <form className="supplier-modal-form" onSubmit={handleSubmit}>
+                {product?.status === "REJECTED" && (
+                    <p className="supplier-reject-banner">
+                        [BỊ TỪ CHỐI] {product.rejection_reason || "Admin chưa ghi lý do."} Sửa và lưu để gửi lại cho Admin.
+                    </p>
+                )}
                 <div className="product-editor-layout">
                     <div className="product-editor-info">
                     <h3>Thông tin sản phẩm</h3>

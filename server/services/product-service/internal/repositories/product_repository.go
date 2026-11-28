@@ -26,14 +26,11 @@ type ProductFilter struct {
 }
 
 type ProductRepository interface {
-	Create(p *models.Product) error
 	FindAll(filter ProductFilter) ([]models.Product, int64, error)
 	FindApprovedBrands() ([]string, error)
 	FindByID(id uuid.UUID) (*models.Product, error)
 	FindFeatured(limit int) ([]models.Product, error)
 	FindBestSellers(categorySlug string, limit int) ([]models.Product, error)
-	Update(p *models.Product) error
-	Delete(id uuid.UUID) error
 }
 
 type productRepository struct {
@@ -42,18 +39,6 @@ type productRepository struct {
 
 func NewProductRepository(db *gorm.DB) ProductRepository {
 	return &productRepository{db: db}
-}
-
-func (r *productRepository) Create(p *models.Product) error {
-	return r.db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Omit("Colors").Create(p).Error; err != nil {
-			return err
-		}
-		if len(p.Colors) == 0 {
-			return nil
-		}
-		return tx.Model(p).Association("Colors").Replace(p.Colors)
-	})
 }
 
 func (r *productRepository) FindAll(f ProductFilter) ([]models.Product, int64, error) {
@@ -185,20 +170,4 @@ func (r *productRepository) FindBestSellers(categorySlug string, limit int) ([]m
 	}
 	err := query.Where("products.status = ?", "APPROVED").Order("sold_count desc, created_at desc").Limit(limit).Find(&products).Error
 	return products, err
-}
-
-func (r *productRepository) Update(p *models.Product) error {
-	return r.db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Omit("Colors").Save(p).Error; err != nil {
-			return err
-		}
-		if p.Colors == nil {
-			return nil
-		}
-		return tx.Model(p).Association("Colors").Replace(p.Colors)
-	})
-}
-
-func (r *productRepository) Delete(id uuid.UUID) error {
-	return r.db.Delete(&models.Product{}, "id = ?", id).Error
 }

@@ -87,7 +87,7 @@ func reserveStock(tx *gorm.DB, item reserveItem) (reservedItem, error) {
 	return reserved, nil
 }
 
-// createSubOrders tách đơn theo nhà cung cấp. Sản phẩm do Admin đăng (không có nhà cung cấp) không cần SubOrder.
+// createSubOrders tách đơn theo nhà cung cấp. Sản phẩm cũ chưa gắn nhà cung cấp thì không có SubOrder.
 func createSubOrders(tx *gorm.DB, orderID uuid.UUID, items []reservedItem) error {
 	grouped := map[uuid.UUID][]reservedItem{}
 	for _, item := range items {

@@ -1,5 +1,5 @@
-.profile-page { min-height: 100vh; background: #f9f9f9; color: #000; padding: 24px; }
-.profile-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid #000; }
+.profile-page { min-height: 100vh; background: #f9f9f9; color: #000; }
+.profile-header { display: flex; align-items: center; justify-content: space-between; border: 1px solid #000; background: #fff; padding: 20px 24px; }
 .profile-header span { font-family: "JetBrains Mono", monospace; font-size: 10px; color: #d32f2f; }
 .profile-header h1 { margin: 6px 0 0; text-transform: uppercase; }
 .profile-header-button, .profile-primary-button { min-height: 40px; border: 1px solid #000; background: #fff; color: #000; padding: 9px 12px; font-family: "JetBrains Mono", monospace; font-size: 10px; font-weight: 700; cursor: pointer; }
@@ -7,7 +7,7 @@
 .profile-feedback.success { color: #16a34a; border-color: #16a34a; }
 .profile-feedback.error { color: #b91c1c; border-color: #b91c1c; }
 .profile-status { font-family: "JetBrains Mono", monospace; font-size: 11px; }
-.profile-layout { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(280px, .55fr); gap: 18px; }
+.profile-layout { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(280px, .55fr); gap: var(--frame-gap); }
 .profile-card { display: flex; flex-direction: column; gap: 14px; padding: 18px; border: 1px solid #000; background: #fff; }
 .profile-card h2, .profile-card h3 { margin: 0; text-transform: uppercase; }
 .profile-card h2 { font-size: 16px; }

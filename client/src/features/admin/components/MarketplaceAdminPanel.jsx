@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { Eye } from "lucide-react";
 import AdminModal from "./AdminModal";
+import ModerationSection from "./ModerationSection";
 import PaginatedList from "../../../shared/components/PaginatedList";
 import ProductDetailView from "../../../shared/components/ProductDetailView";
 import { isFootwearSizeValue } from "../../products/utils/categoryHierarchy";
@@ -15,7 +15,6 @@ import {
     getSuppliers,
     updateSupplier,
     getModerationProducts,
-    moderateProduct,
     getAdminDashboard,
     createPayout,
     getVouchers,
@@ -46,7 +45,6 @@ export default function MarketplaceAdminPanel({ mode = "supplier" }) {
     const [attributes, setAttributes] = useState({ sizes: [], colors: [], sports: [] });
     const [suppliers, setSuppliers] = useState([]);
     const [products, setProducts] = useState([]);
-    const [productStatus, setProductStatus] = useState("PENDING");
     const [detailProduct, setDetailProduct] = useState(null);
     const [dashboard, setDashboard] = useState({});
     const [orders, setOrders] = useState([]);
@@ -61,9 +59,6 @@ export default function MarketplaceAdminPanel({ mode = "supplier" }) {
     const apparelSizes = (attributes.sizes || []).filter((size) => !isFootwearSizeValue(size));
     const footwearSizes = (attributes.sizes || []).filter((size) => isFootwearSizeValue(size));
     const sports = attributes.sports || [];
-    const visibleProducts = productStatus === "ALL"
-        ? products
-        : products.filter((product) => product.status === productStatus);
 
     const reload = useCallback(async () => {
         if (mode === "attributes") {
@@ -97,6 +92,11 @@ export default function MarketplaceAdminPanel({ mode = "supplier" }) {
         return () => window.clearTimeout(timer);
     }, [reload]);
 
+    const reloadAfterModeration = useCallback(
+        () => reload().catch(() => toast.error("Không thể tải lại dữ liệu quản trị.")),
+        [reload]
+    );
+
     // Chạy một thao tác quản trị, báo kết quả rồi tải lại dữ liệu
     const runAction = async (action, successMessage) => {
         let succeeded = true;
@@ -128,6 +128,7 @@ export default function MarketplaceAdminPanel({ mode = "supplier" }) {
                 <div className="marketplace-admin-kpis">
                     <article><span>SUPPLIERS CHỜ DUYỆT</span><strong>{dashboard.pending_suppliers || 0}</strong></article>
                     <article><span>SẢN PHẨM CHỜ DUYỆT</span><strong>{dashboard.pending_products || 0}</strong></article>
+                    <article><span>SẢN PHẨM CẦN RÀ SOÁT</span><strong>{dashboard.review_products || 0}</strong></article>
                     <article><span>SUBORDERS CHỜ XỬ LÝ</span><strong>{dashboard.pending_suborders || 0}</strong></article>
                 </div>
             )}
@@ -314,96 +315,7 @@ export default function MarketplaceAdminPanel({ mode = "supplier" }) {
             )}
 
             {tab === "products" && (
-                <section className="marketplace-admin-section marketplace-supplier-section">
-                    <div className="marketplace-admin-section-header">
-                        <h2>Kiểm duyệt sản phẩm</h2>
-                        <select
-                            value={productStatus}
-                            onChange={(event) => setProductStatus(event.target.value)}
-                            aria-label="Lọc trạng thái sản phẩm"
-                        >
-                            <option value="PENDING">PENDING</option>
-                            <option value="APPROVED">APPROVED</option>
-                            <option value="REJECTED">REJECTED</option>
-                            <option value="HIDDEN">HIDDEN</option>
-                            <option value="ALL">TẤT CẢ</option>
-                        </select>
-                    </div>
-                    <PaginatedList items={visibleProducts} resetKey={productStatus}>
-                        {(rows) => (
-                            <div className="marketplace-product-table-wrap">
-                                <table className="marketplace-product-table">
-                                    <thead>
-                                        <tr>
-                                            <th scope="col">Sản phẩm</th>
-                                            <th scope="col">Trạng thái</th>
-                                            <th scope="col">Chi tiết</th>
-                                            <th scope="col">Hành động</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {rows.map((product) => (
-                                            <tr key={product.id}>
-                                                <td>
-                                                    <strong>{product.name}</strong>
-                                                    <span className="admin-sku-code">{product.sku}</span>
-                                                    {product.supplier?.brand_name && (
-                                                        <div style={{ fontSize: "11px", color: "#666" }}>
-                                                            Supplier: {product.supplier.brand_name}
-                                                        </div>
-                                                    )}
-                                                </td>
-                                                <td>{product.status}</td>
-                                                <td>
-                                                    <button
-                                                        type="button"
-                                                        className="marketplace-product-eye-btn"
-                                                        title="Xem chi tiết sản phẩm"
-                                                        aria-label={`Xem chi tiết ${product.name}`}
-                                                        onClick={() => setDetailProduct(product)}
-                                                    >
-                                                        <Eye size={16} />
-                                                    </button>
-                                                </td>
-                                                <td>
-                                                    <div className="marketplace-product-actions">
-                                                        <button
-                                                            type="button"
-                                                            className="marketplace-product-action-btn approve"
-                                                            onClick={() => runAction(() => moderateProduct(product.id, "APPROVED"), "Đã duyệt sản phẩm.")}
-                                                        >DUYỆT</button>
-                                                        <button
-                                                            type="button"
-                                                            className="marketplace-product-action-btn reject"
-                                                            onClick={() => {
-                                                                const reason = window.prompt("Lý do từ chối:");
-                                                                if (reason !== null) runAction(() => moderateProduct(product.id, "REJECTED", reason), "Đã từ chối sản phẩm.");
-                                                            }}
-                                                        >TỪ CHỐI</button>
-                                                        <button
-                                                            type="button"
-                                                            className="marketplace-product-action-btn hide"
-                                                            onClick={() => runAction(() => moderateProduct(product.id, "HIDDEN"), "Đã ẩn sản phẩm.")}
-                                                        >ẨN</button>
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        ))}
-                                        {visibleProducts.length === 0 && (
-                                            <tr>
-                                                <td className="marketplace-product-empty" colSpan={4}>
-                                                    {productStatus === "PENDING"
-                                                        ? "Chưa có sản phẩm chờ duyệt."
-                                                        : "Không có sản phẩm ở trạng thái này."}
-                                                </td>
-                                            </tr>
-                                        )}
-                                    </tbody>
-                                </table>
-                            </div>
-                        )}
-                    </PaginatedList>
-                </section>
+                <ModerationSection products={products} onChanged={reloadAfterModeration} onView={setDetailProduct} />
             )}
 
             {tab === "orders" && (

@@ -21,8 +21,12 @@ export default function AiTraceModal({ trace, onClose }) {
         ["Token (vào / cache / ra)", `${formatNumber(trace.prompt_tokens)} / ${formatNumber(trace.cached_tokens)} / ${formatNumber(trace.completion_tokens)}`],
         ["Chi phí ước tính", formatUsd(trace.cost_usd)],
         ["Cả yêu cầu", formatMs(trace.total_ms)],
-        ["Phản hồi khách", trace.feedback === 1 ? "Thích" : trace.feedback === -1 ? "Không thích" : "—"],
-        ["Trừ lượt", trace.counts_quota ? "Có" : "Không"],
+        ...(trace.feature === "outfit"
+            ? [
+                ["Phản hồi khách", trace.feedback === 1 ? "Thích" : trace.feedback === -1 ? "Không thích" : "—"],
+                ["Trừ lượt", trace.counts_quota ? "Có" : "Không"],
+            ]
+            : [["Admin", trace.feedback === 1 ? "Đồng ý" : trace.feedback === -1 ? "Không đồng ý" : "Chưa quyết định lại"]]),
     ];
 
     return (
@@ -42,7 +46,7 @@ export default function AiTraceModal({ trace, onClose }) {
                     ))}
                 </ol>
             ) : <p className="ai-empty">Không có bước nào được ghi.</p>}
-            {trace.reason && <><h3 className="ai-trace-title">Lời giải thích của AI</h3><p>{trace.reason}</p></>}
+            {trace.reason && <><h3 className="ai-trace-title">Kết luận của AI</h3><p>{trace.reason}</p></>}
             {trace.flags?.length > 0 && <p className="ai-alert">Gắn cờ: {trace.flags.join("; ")}</p>}
             {trace.question && (
                 <details>

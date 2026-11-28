@@ -7,7 +7,8 @@ import {
 } from "../../utils/aiFormat";
 import { getErrorMessage, toast } from "../../../../shared/utils/toast";
 
-function PromptManager({ stats, onChanged }) {
+function PromptManager({ feature, stats, onChanged }) {
+    const isOutfit = feature === "outfit";
     const [prompts, setPrompts] = useState([]);
     const [draft, setDraft] = useState(null); // null = chưa mở trình soạn
     const [note, setNote] = useState("");
@@ -16,12 +17,12 @@ function PromptManager({ stats, onChanged }) {
 
     const load = useCallback(async () => {
         try {
-            setPrompts(await getAiPrompts());
+            setPrompts(await getAiPrompts(feature));
         } catch (error) {
             console.error("Không thể tải prompt:", error);
             toast.error("Không thể tải các phiên bản prompt.");
         }
-    }, []);
+    }, [feature]);
 
     useEffect(() => {
         const timeout = setTimeout(load, 0);
@@ -47,7 +48,7 @@ function PromptManager({ stats, onChanged }) {
 
     const submit = async (event) => {
         event.preventDefault();
-        if (await run(() => createAiPrompt({ content: draft, note, activate }), "Đã tạo phiên bản prompt mới.")) {
+        if (await run(() => createAiPrompt({ feature, content: draft, note, activate }), "Đã tạo phiên bản prompt mới.")) {
             setDraft(null);
             setNote("");
         }
@@ -68,8 +69,8 @@ function PromptManager({ stats, onChanged }) {
                     { label: "Token / lượt", numeric: true, render: metric((s) => formatNumber(s.avg_tokens)) },
                     { label: "Độ trễ", numeric: true, render: metric((s) => formatMs(s.avg_latency_ms)) },
                     { label: "Chi phí / lượt", numeric: true, render: metric((s) => formatUsd(s.avg_cost_usd)) },
-                    { label: "Nghi bịa", numeric: true, render: metric((s) => `${(s.flagged_rate * 100).toFixed(0)}%`) },
-                    { label: "Thích / Không", numeric: true, render: metric((s) => `${s.likes} / ${s.dislikes}`) },
+                    { label: isOutfit ? "Nghi bịa" : "Rà soát", numeric: true, render: metric((s) => `${(s.flagged_rate * 100).toFixed(0)}%`) },
+                    { label: isOutfit ? "Thích / Không" : "Đồng ý / Không", numeric: true, render: metric((s) => `${s.likes} / ${s.dislikes}`) },
                     {
                         label: "Thao tác",
                         render: (row) => (
@@ -109,21 +110,21 @@ function PromptManager({ stats, onChanged }) {
     );
 }
 
-function TraceList({ refreshKey, onOpenTrace }) {
+function TraceList({ feature, refreshKey, onOpenTrace }) {
     const [status, setStatus] = useState("");
     const [page, setPage] = useState(1);
     const [result, setResult] = useState({ items: [], total: 0, total_pages: 1 });
 
     useEffect(() => {
         let active = true;
-        getAiTraces({ status, page })
+        getAiTraces({ feature, status, page })
             .then((data) => { if (active) setResult(data); })
             .catch((error) => {
                 console.error("Không thể tải dấu vết:", error);
                 if (active) toast.error("Không thể tải dấu vết.");
             });
         return () => { active = false; };
-    }, [status, page, refreshKey]);
+    }, [feature, status, page, refreshKey]);
 
     return (
         <div className="ai-card">
@@ -156,12 +157,14 @@ export default function AiTracingTab({ data, onReload, refreshKey, onOpenTrace }
     const cache = data.overview.cache;
     return (
         <>
-            <div className="ai-tiles">
-                <StatTile label="Trúng cache ứng dụng" value={formatRate(cache.hit_rate, cache.eligible)} hint={`${cache.hits}/${cache.eligible} yêu cầu không phải gọi model`} />
-                <StatTile label="Token được Groq cache" value={formatRate(cache.provider_cached_ratio, data.overview.finops.prompt_tokens)} hint="Tỷ lệ trên tổng input token" />
-            </div>
-            <PromptManager stats={data.overview.prompts} onChanged={onReload} />
-            <TraceList refreshKey={refreshKey} onOpenTrace={onOpenTrace} />
+            {data.feature === "outfit" && (
+                <div className="ai-tiles">
+                    <StatTile label="Trúng cache ứng dụng" value={formatRate(cache.hit_rate, cache.eligible)} hint={`${cache.hits}/${cache.eligible} yêu cầu không phải gọi model`} />
+                    <StatTile label="Token được Groq cache" value={formatRate(cache.provider_cached_ratio, data.overview.finops.prompt_tokens)} hint="Tỷ lệ trên tổng input token" />
+                </div>
+            )}
+            <PromptManager feature={data.feature} stats={data.overview.prompts} onChanged={onReload} />
+            <TraceList feature={data.feature} refreshKey={refreshKey} onOpenTrace={onOpenTrace} />
         </>
     );
 }

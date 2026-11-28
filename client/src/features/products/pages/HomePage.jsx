@@ -4,6 +4,7 @@ import { ArrowRight } from "lucide-react";
 import { getTrendingProducts } from "../api/productsApi";
 import AtelierProductCard from "../components/AtelierProductCard";
 import FavoriteBrandSection from "../components/FavoriteBrandSection";
+import TrustedBrandsSection from "../components/TrustedBrandsSection";
 import bannerVideo from "../../../assets/video/banner.mp4";
 import "../styles/atelierBrutal.css";
 import { toast } from "../../../shared/utils/toast";
@@ -29,7 +30,7 @@ export default function HomePage() {
     }, []);
 
     return (
-        <main className="atelier-homepage">
+        <main className="atelier-homepage page-frames">
             {/* ================= 1. HERO SECTION: ARCHIVAL BRUTALISM ================= */}
             <section className="atelier-hero">
                 <div className="hero-info-column">
@@ -52,7 +53,7 @@ export default function HomePage() {
                         </p>
                         <div className="hero-actions-row">
                             <Link to="/best-seller" className="btn-brutal">
-                                [KHÁM PHÁ BỘ SƯU TẬP] <ArrowRight size={16} />
+                                [KHÁM PHÁ BỘ SƯU TẬP] <ArrowRight size={18} />
                             </Link>
                             <Link to="/contact" className="btn-brutal-outline">
                                 [XEM MANIFESTO]
@@ -96,7 +97,7 @@ export default function HomePage() {
             </section>
 
             {/* ================= 2. TRENDING DROPS GRID (4 COLUMNS) ================= */}
-            <section className="section-dossier-header trending-dossier-header">
+            <section className="section-dossier-header">
                 <div>
                     <span className="mono-spec" style={{ color: "#d32f2f" }}>[TRENDING // LIVE PRODUCT DATA]</span>
                     <h2>TRENDING DROPS // CẬP NHẬT MỚI</h2>
@@ -114,89 +115,8 @@ export default function HomePage() {
                 <p className="trending-load-message">Chưa có sản phẩm trending để hiển thị.</p>
             )}
 
-            {/* ================= 3. CATALOG CATEGORIZATION & ATELIER MANIFESTO ================= */}
-            <section className="atelier-manifesto-grid">
-                <div className="manifesto-craft-box">
-                    <div>
-                        <span className="mono-spec" style={{ color: "#888" }}>[ATELIER MANIFESTO // RESEARCH LAB]</span>
-                        <h3 style={{ marginTop: "12px" }}>CHẾ TÁC THỦ CÔNG &bull; KỸ THUẬT DỆT CÔNG NGHIỆP</h3>
-                        <p style={{ fontSize: "14px", color: "#555", lineHeight: 1.6 }}>
-                            Mỗi sản phẩm đều trải qua chu trình xử lý bề mặt phức tạp: wash acid tạo hiệu ứng mài mòn tự nhiên, khóa kéo titanium chịu lực gia công CNC, kết hợp chip NFC chứng nhận độc bản không thể làm giả.
-                        </p>
-
-                        <table className="manifesto-spec-table">
-                            <thead>
-                                <tr>
-                                    <th>CÔNG NGHỆ</th>
-                                    <th>TIÊU CHUẨN XỬ LÝ</th>
-                                    <th>ĐỘ BỀN</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr>
-                                    <td>ACID WASH</td>
-                                    <td>Mài mòn vi hạt enzyme kép</td>
-                                    <td>10+ Năm</td>
-                                </tr>
-                                <tr>
-                                    <td>NFC PASSPORT</td>
-                                    <td>Chip mã hóa NTAG213 chống sao chép</td>
-                                    <td>Vĩnh viễn</td>
-                                </tr>
-                                <tr>
-                                    <td>TITANIUM GR5</td>
-                                    <td>Gia công CNC, chống gỉ tuyệt đối</td>
-                                    <td>Chuẩn Quân Sự</td>
-                                </tr>
-                            </tbody>
-                        </table>
-                    </div>
-
-                    <div style={{ marginTop: "32px" }}>
-                        <Link to="/contact" className="btn-brutal-outline" style={{ width: "100%" }}>
-                            [XEM BÁO CÁO KỸ THUẬT VẢI DỆT]
-                        </Link>
-                    </div>
-                </div>
-
-                <div className="manifesto-categories-box">
-                    <Link to="/best-seller" className="category-spec-cell">
-                        <div>
-                            <span className="cat-code">[CAT_01 // 480GSM]</span>
-                            <h4>HEAVY HOODIES</h4>
-                            <p>Phom Boxy dứt khoát, mũ trùm 2 lớp đứng form không xẹp.</p>
-                        </div>
-                        <span className="mono-spec">[XEM MẪU THỬ &rarr;]</span>
-                    </Link>
-
-                    <Link to="/best-seller" className="category-spec-cell">
-                        <div>
-                            <span className="cat-code">[CAT_02 // RIPSTOP]</span>
-                            <h4>TACTICAL CARGO</h4>
-                            <p>Túi hộp đa khoang, đai siết gấu quần và phụ kiện hợp kim.</p>
-                        </div>
-                        <span className="mono-spec">[XEM MẪU THỬ &rarr;]</span>
-                    </Link>
-
-                    <Link to="/best-seller" className="category-spec-cell">
-                        <div>
-                            <span className="cat-code">[CAT_03 // 320GSM]</span>
-                            <h4>BOXY TEES</h4>
-                            <p>Cổ áo dệt bo 3.5cm chống dão, vai xuôi thả lỏng tự nhiên.</p>
-                        </div>
-                        <span className="mono-spec">[XEM MẪU THỬ &rarr;]</span>
-                    </Link>
-
-                    <Link to="/best-seller" className="category-spec-cell">
-                        <div>
-                            <span className="cat-code">[CAT_04 // HARDWARE]</span>
-                            <h4>ACCESSORIES</h4>
-                            <p>Dây chuyền xích titanium, thắt lưng bản to khóa Cobra.</p>
-                        </div>
-                        <span className="mono-spec">[XEM MẪU THỬ &rarr;]</span>
-                    </Link>
-                </div>
-            </section>
+            {/* ================= 3. UY TÍN SÀN & THƯƠNG HIỆU ================= */}
+            <TrustedBrandsSection />
 
             {/* ================= 4. TOP BÁN CHẠY THEO NHÃN HÀNG YÊU THÍCH ================= */}
             <FavoriteBrandSection />

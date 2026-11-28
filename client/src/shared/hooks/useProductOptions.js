@@ -9,7 +9,7 @@ import {
     validateOptions,
 } from "../utils/productOptions";
 
-// Trạng thái khối "Màu sắc & Kích cỡ" của form tạo / sửa sản phẩm, dùng chung cho Admin và Supplier.
+// Trạng thái khối "Màu sắc & Kích cỡ" của form tạo / sửa sản phẩm.
 // api: { syncVariants(productId, changes), saveDiscount(productId, discount) }
 export function useProductOptions({ product, attributes, categoryId, categories, api }) {
     const [draft, setDraft] = useState(() => createOptionsDraft(product));
@@ -28,8 +28,9 @@ export function useProductOptions({ product, attributes, categoryId, categories,
         if (discount) await api.saveDiscount(target.id, discount);
 
         const { upsert, remove, added } = getVariantChanges(target, draft, colors, sizes);
-        if (upsert.length > 0 || remove.length > 0) await api.syncVariants(target.id, { upsert, remove });
-        return { added };
+        const variantsChanged = upsert.length > 0 || remove.length > 0;
+        if (variantsChanged) await api.syncVariants(target.id, { upsert, remove });
+        return { added, variantsChanged };
     };
 
     return {

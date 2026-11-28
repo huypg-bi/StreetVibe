@@ -7,11 +7,13 @@ import "../styles/atelierBrutal.css";
 import DiscountTag from "../../../shared/components/DiscountTag";
 import ProductPrice from "../../../shared/components/ProductPrice";
 import SoldOutOverlay from "../../../shared/components/SoldOutOverlay";
-import { getEffectivePrice } from "../../../shared/utils/pricing";
+import { formatVnd, getEffectivePrice } from "../../../shared/utils/pricing";
+import { useCurrency } from "../../../shared/hooks/useCurrency";
 import { getErrorMessage, toast } from "../../../shared/utils/toast";
 
 export default function CartPage() {
     const { user, token } = useAuth();
+    const { currency, formatMoney } = useCurrency();
     const [cartItems, setCartItems] = useState([]);
     const [loading, setLoading] = useState(true);
     const [pendingItemIds, setPendingItemIds] = useState([]);
@@ -73,7 +75,7 @@ export default function CartPage() {
     };
 
     return (
-        <main className="atelier-cart-page">
+        <main className="atelier-cart-page page-frames">
             <div className="catalog-header-bar">
                 <div>
                     <span className="mono-spec" style={{ color: "#d32f2f" }}>[ CART // ACCOUNT SYNC ]</span>
@@ -176,8 +178,9 @@ export default function CartPage() {
                     )}
 
                     <div className="cart-total-summary">
-                        <div><span>TẠM TÍNH</span><span>{subtotal.toLocaleString("vi-VN")} ₫</span></div>
-                        <div className="cart-grand-total"><span>TỔNG CỘNG</span><span>{subtotal.toLocaleString("vi-VN")} ₫</span></div>
+                        <div><span>TẠM TÍNH</span><span>{formatMoney(subtotal)}</span></div>
+                        <div className="cart-grand-total"><span>TỔNG CỘNG</span><span>{formatMoney(subtotal)}</span></div>
+                        {currency === "USD" && <p>Giá USD chỉ để tham khảo. Thanh toán bằng VND: <b>{formatVnd(subtotal)}</b>.</p>}
                         <p>Phí vận chuyển và ưu đãi sẽ được xác nhận khi hoàn tất thông tin đơn hàng.</p>
                     </div>
                 </div>
@@ -210,7 +213,7 @@ export default function CartPage() {
                             Chức năng đặt hàng chưa khả dụng.
                         </p>
                         <button type="submit" className="btn-brutal cart-checkout-button" disabled>
-                            [TIẾN HÀNH THANH TOÁN &bull; {subtotal.toLocaleString("vi-VN")} ₫] <ArrowRight size={18} />
+                            [TIẾN HÀNH THANH TOÁN &bull; {formatMoney(subtotal)}] <ArrowRight size={18} />
                         </button>
                     </section>
                 </form>

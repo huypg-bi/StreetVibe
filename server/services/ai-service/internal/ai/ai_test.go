@@ -55,12 +55,20 @@ func TestCostAndBudget(t *testing.T) {
 	s := models.AISettings{Enabled: true, DailyBudgetUSD: 1, MonthlyBudgetUSD: 2, DailyTokenLimit: 100}
 	cases := map[string]Spending{"": {0.5, 0.5, 50}, "daily_budget": {1, 1, 0}, "monthly_budget": {0, 2, 0}, "daily_tokens": {0, 0, 100}}
 	for want, spending := range cases {
-		if code, _ := BudgetBlock(s, spending); code != want {
+		if code, _ := BudgetBlock(s, spending, FeatureOutfit); code != want {
 			t.Errorf("muốn %q được %q", want, code)
 		}
 	}
-	if code, _ := BudgetBlock(models.AISettings{}, Spending{}); code != "disabled" {
+	if code, _ := BudgetBlock(models.AISettings{}, Spending{}, FeatureOutfit); code != "disabled" {
 		t.Error("tắt AI phải chặn")
+	}
+	// Duyệt sản phẩm dùng hạn mức riêng
+	s.ModerationDailyTokenLimit = 10
+	if code, _ := BudgetBlock(s, Spending{0, 0, 10}, FeatureModeration); code != "daily_tokens" {
+		t.Error("duyệt sản phẩm phải chặn theo hạn mức riêng")
+	}
+	if code, _ := BudgetBlock(s, Spending{0, 0, 50}, FeatureOutfit); code != "" {
+		t.Error("hạn mức duyệt sản phẩm không được chặn ghép outfit")
 	}
 	service := &Service{}
 	if !service.AllowRequest(2) || !service.AllowRequest(2) || service.AllowRequest(2) {

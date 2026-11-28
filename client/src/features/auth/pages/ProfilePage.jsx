@@ -6,6 +6,7 @@ import { getMyOrders } from "../../../shared/api/orderApi";
 import { apiClient } from "../../../shared/api/apiClient";
 import { getBrands } from "../../products/api/productsApi";
 import { useAuth } from "../hooks/useAuth";
+import { useCurrency } from "../../../shared/hooks/useCurrency";
 import "../styles/profile.css";
 import { toast } from "../../../shared/utils/toast";
 
@@ -13,6 +14,7 @@ const INTEREST_OPTIONS = ["Gym", "Bóng rổ", "Bóng đá", "Đạp xe", "Chạ
 
 export default function ProfilePage() {
     const { refreshUser } = useAuth();
+    const { formatMoney } = useCurrency();
     const avatarInputRef = useRef(null);
     const [profile, setProfile] = useState(null);
     const [name, setName] = useState("");
@@ -151,10 +153,10 @@ export default function ProfilePage() {
     const heightM = Number(heightCm) / 100;
     const bmi = heightM > 0 && Number(weightKg) > 0 ? (Number(weightKg) / (heightM * heightM)).toFixed(1) : "";
 
-    if (loading) return <main className="profile-page"><p className="profile-status">ĐANG TẢI HỒ SƠ...</p></main>;
+    if (loading) return <main className="profile-page page-frames"><p className="profile-status">ĐANG TẢI HỒ SƠ...</p></main>;
 
     return (
-        <main className="profile-page">
+        <main className="profile-page page-frames">
             <header className="profile-header">
                 <div>
                     <span>[ MEMBER // PROFILE ]</span>
@@ -271,7 +273,7 @@ export default function ProfilePage() {
                                 {orders.map((order) => (
                                     <article key={order.id}>
                                         <strong>#{order.id.slice(0, 8).toUpperCase()}</strong>
-                                        <span>{Number(order.total_amount).toLocaleString("vi-VN")} ₫</span>
+                                        <span>{formatMoney(order.total_amount)}</span>
                                         <small>{order.payment_status}</small>
                                     </article>
                                 ))}

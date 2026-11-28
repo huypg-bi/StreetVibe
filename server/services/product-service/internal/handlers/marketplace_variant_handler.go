@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"streetvibe/product-service/internal/models"
+	"streetvibe/product-service/internal/moderation"
 	"streetvibe/shared/response"
 
 	"github.com/gin-gonic/gin"
@@ -26,8 +27,8 @@ func syncProductStock(tx *gorm.DB, productID uuid.UUID) error {
 	return tx.Model(&models.Product{}).Where("id = ?", productID).Update("stock", int(total)).Error
 }
 
-// createVariants thêm ma trận biến thể cho product. newStatus rỗng thì giữ nguyên trạng thái duyệt.
-func (h *MarketplaceHandler) createVariants(c *gin.Context, product models.Product, newStatus string) {
+// createVariants thêm ma trận biến thể cho product. Màu, size đổi không phải duyệt lại.
+func (h *MarketplaceHandler) createVariants(c *gin.Context, product models.Product) {
 	var req []variantInput
 	if err := c.ShouldBindJSON(&req); err != nil || len(req) == 0 {
 		response.BadRequest(c, "Biến thể không hợp lệ")
@@ -67,13 +68,7 @@ func (h *MarketplaceHandler) createVariants(c *gin.Context, product models.Produ
 				return err
 			}
 		}
-		if err := syncProductStock(tx, product.ID); err != nil {
-			return err
-		}
-		if newStatus != "" {
-			return tx.Model(&models.Product{}).Where("id = ?", product.ID).Update("status", newStatus).Error
-		}
-		return nil
+		return syncProductStock(tx, product.ID)
 	})
 	if errors.Is(err, errDuplicateVariant) {
 		response.BadRequest(c, "Biến thể màu và size này đã tồn tại", "")
@@ -95,8 +90,8 @@ type variantSyncInput struct {
 
 // syncVariants lưu thay đổi màu/size của sản phẩm trong một giao dịch: upsert thêm mới hoặc đặt
 // lại tồn kho, remove xóa biến thể. Biến thể không được nhắc tới giữ nguyên, nên không ghi đè
-// tồn kho vừa thay đổi do đơn hàng. statusIfAdded (nếu có) áp dụng khi xuất hiện biến thể mới.
-func (h *MarketplaceHandler) syncVariants(c *gin.Context, product models.Product, statusIfAdded string) {
+// tồn kho vừa thay đổi do đơn hàng. Chỉ sản phẩm đang bị từ chối mới đổi trạng thái (gửi lại).
+func (h *MarketplaceHandler) syncVariants(c *gin.Context, product models.Product) {
 	var req variantSyncInput
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Dữ liệu màu và size không hợp lệ", err.Error())
@@ -136,7 +131,6 @@ func (h *MarketplaceHandler) syncVariants(c *gin.Context, product models.Product
 				return err
 			}
 		}
-		added := false
 		for i := range upserts {
 			item := &upserts[i]
 			var existing []models.ProductVariant
@@ -163,17 +157,18 @@ func (h *MarketplaceHandler) syncVariants(c *gin.Context, product models.Product
 			if err := tx.Create(item).Error; err != nil {
 				return err
 			}
-			added = true
 		}
-		if len(removeIDs) > 0 || len(upserts) > 0 {
-			if err := syncProductStock(tx, product.ID); err != nil {
+		if len(removeIDs) == 0 && len(upserts) == 0 {
+			return nil
+		}
+		// Sửa màu, size sau khi bị từ chối cũng là gửi lại cho Admin
+		if product.Status == models.StatusRejected {
+			moderation.Resubmit(&product)
+			if err := saveReview(tx, &product); err != nil {
 				return err
 			}
 		}
-		if added && statusIfAdded != "" {
-			return tx.Model(&models.Product{}).Where("id = ?", product.ID).Update("status", statusIfAdded).Error
-		}
-		return nil
+		return syncProductStock(tx, product.ID)
 	})
 	if errors.Is(err, errInvalidVariantOption) {
 		response.BadRequest(c, "Màu hoặc size đã chọn không còn tồn tại", "")
@@ -186,21 +181,12 @@ func (h *MarketplaceHandler) syncVariants(c *gin.Context, product models.Product
 	response.Success(c, http.StatusOK, "Đã lưu màu và size", nil)
 }
 
-func (h *MarketplaceHandler) SyncAdminProductVariants(c *gin.Context) {
-	product, ok := h.adminProduct(c)
-	if !ok {
-		return
-	}
-	h.syncVariants(c, product, "")
-}
-
 func (h *MarketplaceHandler) SyncSupplierProductVariants(c *gin.Context) {
 	product, ok := h.ownedSupplierProduct(c)
 	if !ok {
 		return
 	}
-	// Thêm màu/size mới của Supplier cần Admin duyệt lại, giống khi tạo biến thể
-	h.syncVariants(c, product, "PENDING")
+	h.syncVariants(c, product)
 }
 
 // variantFromParam tìm biến thể theo :variant_id cùng sản phẩm của nó.
@@ -243,41 +229,4 @@ func (h *MarketplaceHandler) updateVariantStock(c *gin.Context, variant models.P
 	}
 	variant.StockQuantity = req.StockQuantity
 	response.Success(c, http.StatusOK, "Cập nhật tồn kho biến thể thành công", variant)
-}
-
-// adminProduct tìm sản phẩm bất kỳ theo :id, chỉ dành cho Admin.
-func (h *MarketplaceHandler) adminProduct(c *gin.Context) (models.Product, bool) {
-	var product models.Product
-	if !requireRole(c, "admin") {
-		return product, false
-	}
-	productID, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		response.BadRequest(c, "Product ID không hợp lệ", "")
-		return product, false
-	}
-	if err := h.db.First(&product, "id = ?", productID).Error; err != nil {
-		response.NotFound(c, "Không tìm thấy sản phẩm")
-		return product, false
-	}
-	return product, true
-}
-
-func (h *MarketplaceHandler) CreateAdminProductVariant(c *gin.Context) {
-	product, ok := h.adminProduct(c)
-	if !ok {
-		return
-	}
-	h.createVariants(c, product, "")
-}
-
-func (h *MarketplaceHandler) UpdateAdminVariantStock(c *gin.Context) {
-	if !requireRole(c, "admin") {
-		return
-	}
-	variant, product, ok := h.variantFromParam(c)
-	if !ok {
-		return
-	}
-	h.updateVariantStock(c, variant, product)
 }

@@ -19,6 +19,8 @@ const (
 	checkTimeout = 3 * time.Second
 	// AI Service thử tối đa 2 model, mỗi lần 8 giây; trình duyệt chờ 20 giây
 	chooseTimeout = 18 * time.Second
+	// Model đọc ảnh chờ tối đa 40 giây
+	moderateTimeout = 60 * time.Second
 )
 
 type Client struct {
@@ -41,6 +43,17 @@ func (c *Client) ChooseOutfit(ctx context.Context, req aiapi.OutfitChooseRequest
 	var result aiapi.OutfitChooseResponse
 	err := c.post(ctx, aiapi.OutfitChoosePath, chooseTimeout, req, &result)
 	return result, err
+}
+
+func (c *Client) Moderate(ctx context.Context, req aiapi.ModerationRequest) (aiapi.ModerationResponse, error) {
+	var result aiapi.ModerationResponse
+	err := c.post(ctx, aiapi.ModerationCheckPath, moderateTimeout, req, &result)
+	return result, err
+}
+
+func (c *Client) ModerationDecision(ctx context.Context, req aiapi.ModerationDecisionRequest) error {
+	var ignored struct{}
+	return c.post(ctx, aiapi.ModerationDecisionPath, checkTimeout, req, &ignored)
 }
 
 func (c *Client) post(ctx context.Context, path string, timeout time.Duration, body, result any) error {

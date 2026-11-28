@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Sliders, X } from "lucide-react";
-import { GARMENT_LABELS, SIZE_CHARTS, SIZE_GENDERS, findSizeOption, recommendSize } from "../utils/sizeAdvisor";
+import { GARMENT_LABELS, SIZE_CHARTS, SIZE_GENDERS, findSizeOption, profileGenderOf, recommendSize } from "../utils/sizeAdvisor";
 import "../styles/sizeAdvisor.css";
 
 const DEFAULTS = { Nam: { height: 170, weight: 65 }, Nữ: { height: 158, weight: 50 } };
@@ -10,7 +10,7 @@ const formatHeight = (cm) => `${Math.floor(cm / 100)}m${String(cm % 100).padStar
 
 // Giới tính lấy từ hồ sơ; chỉ khi hồ sơ chưa chọn Nam/Nữ mới cho chọn tại đây.
 export default function SizeAdvisorModal({ user, productGarment, sizeOptions, onApply, onClose }) {
-    const profileGender = SIZE_GENDERS.includes(user?.gender) ? user.gender : "";
+    const profileGender = profileGenderOf(user);
     const [pickedGender, setPickedGender] = useState("Nam");
     const gender = profileGender || pickedGender;
     const [garment, setGarment] = useState(productGarment);

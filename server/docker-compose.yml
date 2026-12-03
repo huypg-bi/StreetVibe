@@ -1,3 +1,6 @@
+# Tên nhóm hiện trên Docker Desktop. Đổi tên này thì Docker tạo ổ database mới (trống).
+name: streetvibe
+
 services:
   postgres:
     image: postgres:16-alpine

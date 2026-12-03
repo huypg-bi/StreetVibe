@@ -9,6 +9,7 @@ pnpm-debug.log*
 client/node_modules/
 client/dist/
 client/dist-ssr/
+client/.env
 *.local
 
 # Server Go binaries and env

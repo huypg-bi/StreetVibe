@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import AdminModal from "./AdminModal";
+import AdminOrdersPanel from "./AdminOrdersPanel";
+import AdminPayoutsPanel from "./AdminPayoutsPanel";
 import ModerationSection from "./ModerationSection";
 import PaginatedList from "../../../shared/components/PaginatedList";
 import ProductDetailView from "../../../shared/components/ProductDetailView";
@@ -17,6 +19,8 @@ import {
     getModerationProducts,
     getAdminDashboard,
     createPayout,
+    markPayoutPaid,
+    getAdminPayouts,
     getVouchers,
     createVoucher,
     deleteVoucher,
@@ -48,6 +52,7 @@ export default function MarketplaceAdminPanel({ mode = "supplier" }) {
     const [detailProduct, setDetailProduct] = useState(null);
     const [dashboard, setDashboard] = useState({});
     const [orders, setOrders] = useState([]);
+    const [payoutData, setPayoutData] = useState({ suppliers: [], payouts: [], summary: {} });
     const [vouchers, setVouchers] = useState([]);
     const [banners, setBanners] = useState([]);
     const [sizeName, setSizeName] = useState("");
@@ -67,7 +72,7 @@ export default function MarketplaceAdminPanel({ mode = "supplier" }) {
             return;
         }
 
-        const [attrs, supplierData, productData, stats, orderData, voucherData, bannerData] = await Promise.all([
+        const [attrs, supplierData, productData, stats, orderData, voucherData, bannerData, payoutOverview] = await Promise.all([
             getAttributes(),
             getSuppliers(),
             getModerationProducts(),
@@ -75,6 +80,7 @@ export default function MarketplaceAdminPanel({ mode = "supplier" }) {
             getAdminOrders(),
             getVouchers(),
             getBanners(),
+            getAdminPayouts(),
         ]);
         setAttributes(attrs || { sizes: [], colors: [] });
         setSuppliers(supplierData?.items || []);
@@ -83,6 +89,11 @@ export default function MarketplaceAdminPanel({ mode = "supplier" }) {
         setOrders(orderData || []);
         setVouchers(voucherData?.items || []);
         setBanners(bannerData?.items || []);
+        setPayoutData({
+            suppliers: payoutOverview?.suppliers || [],
+            payouts: payoutOverview?.payouts || [],
+            summary: payoutOverview?.summary || {},
+        });
     }, [mode]);
 
     useEffect(() => {
@@ -319,39 +330,29 @@ export default function MarketplaceAdminPanel({ mode = "supplier" }) {
             )}
 
             {tab === "orders" && (
-                <section className="marketplace-admin-section marketplace-supplier-section">
-                    <h2>Đơn hàng tổng</h2>
-                    <PaginatedList items={orders}>
-                        {(rows) => rows.map((order) => (
-                            <div className="marketplace-admin-row" key={order.id}>
-                                <strong>{order.id}</strong>
-                                <span>{order.payment_status}</span>
-                                <select defaultValue={order.payment_status} onChange={(e) => runAction(() => updateAdminOrder(order.id, { payment_status: e.target.value }), "Đã cập nhật đơn hàng.")}>
-                                    <option>UNPAID</option>
-                                    <option>PAID</option>
-                                    <option>REFUNDED</option>
-                                </select>
-                            </div>
-                        ))}
-                    </PaginatedList>
-                </section>
+                <AdminOrdersPanel
+                    orders={orders}
+                    onRefund={(order) => {
+                        if (!window.confirm("Xác nhận bạn đã hoàn tiền cho khách của đơn này?")) return;
+                        runAction(() => updateAdminOrder(order.id, { payment_status: "REFUNDED" }), "Đã ghi nhận hoàn tiền.");
+                    }}
+                />
             )}
 
             {tab === "payouts" && (
-                <section className="marketplace-admin-section marketplace-supplier-section">
-                    <h2>Tạo đợt đối soát</h2>
-                    <PaginatedList items={suppliers}>
-                        {(rows) => rows.map((supplier) => (
-                            <div className="marketplace-admin-row" key={supplier.id}>
-                                <strong>{supplier.brand_name}</strong>
-                                <button type="button" onClick={() => {
-                                    const note = window.prompt("Ghi chú giao dịch:");
-                                    runAction(() => createPayout({ supplier_id: supplier.id, status: "PENDING", transaction_note: note || "" }), "Đã tạo đợt đối soát.");
-                                }}>TẠO PAYOUT</button>
-                            </div>
-                        ))}
-                    </PaginatedList>
-                </section>
+                <AdminPayoutsPanel
+                    data={payoutData}
+                    onCreate={(row) => {
+                        const note = window.prompt("Ghi chú giao dịch (mã chuyển khoản nếu đã chuyển):");
+                        if (note === null) return;
+                        runAction(() => createPayout({ supplier_id: row.supplier_id, status: "PENDING", transaction_note: note }), "Đã tạo đợt chi trả.");
+                    }}
+                    onMarkPaid={(payout) => {
+                        const note = window.prompt("Mã giao dịch chuyển khoản:");
+                        if (note === null) return;
+                        runAction(() => markPayoutPaid(payout.id, note), "Đã ghi nhận chuyển khoản.");
+                    }}
+                />
             )}
 
             {tab === "marketing" && (

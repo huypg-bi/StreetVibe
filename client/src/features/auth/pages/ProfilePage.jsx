@@ -2,13 +2,26 @@ import { useEffect, useRef, useState } from "react";
 import { Camera } from "lucide-react";
 import { getMe, updateMe, updateMyPassword, requestSupplier } from "../api/authApi";
 import { uploadImage } from "../../../shared/api/mediaApi";
-import { getMyOrders } from "../../../shared/api/orderApi";
+import { confirmReceived, getMyOrders } from "../../../shared/api/orderApi";
 import { apiClient } from "../../../shared/api/apiClient";
 import { getBrands } from "../../products/api/productsApi";
 import { useAuth } from "../hooks/useAuth";
 import { useCurrency } from "../../../shared/hooks/useCurrency";
 import "../styles/profile.css";
-import { toast } from "../../../shared/utils/toast";
+import { getErrorMessage, toast } from "../../../shared/utils/toast";
+
+const ORDER_STATUS_LABEL = {
+    PROCESSING: "ĐÃ THANH TOÁN // ĐANG XỬ LÝ",
+    COMPLETED: "HOÀN TẤT // ĐÃ NHẬN HÀNG",
+};
+const FULFILLMENT_LABEL = {
+    PENDING: "CHỜ XÁC NHẬN",
+    PACKING: "ĐANG ĐÓNG GÓI",
+    READY_TO_SHIP: "SẴN SÀNG GIAO",
+    SHIPPED: "ĐANG GIAO",
+    COMPLETED: "ĐÃ NHẬN",
+    CANCELLED: "ĐÃ HỦY",
+};
 
 const INTEREST_OPTIONS = ["Gym", "Bóng rổ", "Bóng đá", "Đạp xe", "Chạy bộ"];
 
@@ -36,6 +49,7 @@ export default function ProfilePage() {
     const [vouchers, setVouchers] = useState([]);
     const [showVoucherModal, setShowVoucherModal] = useState(false);
     const [loading, setLoading] = useState(true);
+    const [confirmingOrderId, setConfirmingOrderId] = useState("");
 
     useEffect(() => {
         let active = true;
@@ -152,6 +166,23 @@ export default function ProfilePage() {
 
     const heightM = Number(heightCm) / 100;
     const bmi = heightM > 0 && Number(weightKg) > 0 ? (Number(weightKg) / (heightM * heightM)).toFixed(1) : "";
+
+    // Khách xác nhận đã nhận hàng: phần tiền của supplier đủ điều kiện để sàn chuyển khoản
+    const handleConfirmReceived = async (orderId) => {
+        if (!window.confirm("Bạn đã nhận đủ hàng? Sau khi xác nhận, sàn sẽ chuyển tiền cho thương hiệu.")) return;
+        setConfirmingOrderId(orderId);
+        try {
+            await confirmReceived(orderId);
+            toast.success("Cảm ơn bạn đã xác nhận nhận hàng.");
+            const latest = await getMyOrders();
+            setOrders(latest.filter((order) => order.payment_status === "PAID"));
+        } catch (confirmError) {
+            console.error("Không thể xác nhận nhận hàng:", confirmError);
+            toast.error(getErrorMessage(confirmError, "Không thể xác nhận nhận hàng. Vui lòng thử lại."));
+        } finally {
+            setConfirmingOrderId("");
+        }
+    };
 
     if (loading) return <main className="profile-page page-frames"><p className="profile-status">ĐANG TẢI HỒ SƠ...</p></main>;
 
@@ -270,13 +301,33 @@ export default function ProfilePage() {
                             <p className="profile-empty">Chưa có đơn hàng đã thanh toán.</p>
                         ) : (
                             <div className="profile-order-list">
-                                {orders.map((order) => (
-                                    <article key={order.id}>
-                                        <strong>#{order.id.slice(0, 8).toUpperCase()}</strong>
-                                        <span>{formatMoney(order.total_amount)}</span>
-                                        <small>{order.payment_status}</small>
-                                    </article>
-                                ))}
+                                {orders.map((order) => {
+                                    const suppliers = order.suppliers || [];
+                                    const canConfirm = order.status !== "COMPLETED"
+                                        && suppliers.some((supplier) => supplier.fulfillment_status === "SHIPPED");
+                                    return (
+                                        <article key={order.id}>
+                                            <strong>#{order.id.slice(0, 8).toUpperCase()}</strong>
+                                            <span>{formatMoney(order.payable_amount || order.total_amount)}</span>
+                                            <small>{ORDER_STATUS_LABEL[order.status] || order.status}</small>
+                                            {suppliers.map((supplier) => (
+                                                <small className="profile-order-supplier" key={supplier.supplier_id}>
+                                                    {supplier.brand_name || "THƯƠNG HIỆU"} // {FULFILLMENT_LABEL[supplier.fulfillment_status] || supplier.fulfillment_status}
+                                                </small>
+                                            ))}
+                                            {canConfirm && (
+                                                <button
+                                                    type="button"
+                                                    className="profile-order-confirm"
+                                                    disabled={confirmingOrderId === order.id}
+                                                    onClick={() => handleConfirmReceived(order.id)}
+                                                >
+                                                    {confirmingOrderId === order.id ? "ĐANG XÁC NHẬN..." : "[ĐÃ NHẬN HÀNG]"}
+                                                </button>
+                                            )}
+                                        </article>
+                                    );
+                                })}
                             </div>
                         )}
                     </section>

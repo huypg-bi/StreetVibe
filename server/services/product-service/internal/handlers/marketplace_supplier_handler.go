@@ -130,7 +130,7 @@ func (h *MarketplaceHandler) SupplierDashboard(c *gin.Context) {
 	}
 	h.db.Model(&models.SubOrder{}).
 		Select("COALESCE(SUM(subtotal), 0) AS gross_revenue, COALESCE(SUM(net_payout), 0) AS net_revenue").
-		Where("supplier_id = ? AND fulfillment_status <> ?", profile.ID, "CANCELLED").
+		Where("supplier_id = ? AND fulfillment_status NOT IN ?", profile.ID, append([]string{"CANCELLED"}, notVisibleToSupplier...)).
 		Scan(&revenue)
 	response.Success(c, http.StatusOK, "Lấy tổng quan thương hiệu thành công", gin.H{
 		"brand_name":        profile.BrandName,
@@ -318,7 +318,9 @@ func (h *MarketplaceHandler) SupplierListSubOrders(c *gin.Context) {
 		return
 	}
 	var suborders []models.SubOrder
-	h.db.Preload("Items").Where("supplier_id = ?", profile.ID).Order("created_at desc").Find(&suborders)
+	// Đơn chưa được khách thanh toán thì nhà cung cấp chưa thấy và chưa phải chuẩn bị hàng
+	h.db.Preload("Items").Where("supplier_id = ? AND fulfillment_status NOT IN ?", profile.ID, notVisibleToSupplier).
+		Order("created_at desc").Find(&suborders)
 	response.Success(c, http.StatusOK, "Lấy đơn hàng con thành công", gin.H{"items": suborders})
 }
 
@@ -342,10 +344,19 @@ func (h *MarketplaceHandler) UpdateSubOrder(c *gin.Context) {
 		response.BadRequest(c, "Trạng thái đơn không hợp lệ", err.Error())
 		return
 	}
+	// COMPLETED chỉ đến từ việc khách bấm "Đã nhận", nhà cung cấp không tự chốt được
 	switch req.FulfillmentStatus {
-	case "PENDING", "PACKING", "READY_TO_SHIP", "CANCELLED", "COMPLETED":
+	case "PENDING", "PACKING", "READY_TO_SHIP", "SHIPPED", "CANCELLED":
 	default:
 		response.BadRequest(c, "Trạng thái tiến độ không hợp lệ", "")
+		return
+	}
+	switch suborder.FulfillmentStatus {
+	case StatusAwaitingPayment:
+		response.BadRequest(c, "Đơn chưa được khách thanh toán", "")
+		return
+	case "COMPLETED", "CANCELLED":
+		response.BadRequest(c, "Đơn đã kết thúc, không đổi được trạng thái", "")
 		return
 	}
 	if req.FulfillmentStatus == "CANCELLED" && suborder.FulfillmentStatus != "CANCELLED" {
@@ -367,6 +378,8 @@ func (h *MarketplaceHandler) UpdateSubOrder(c *gin.Context) {
 				}
 			}
 			suborder.FulfillmentStatus = "CANCELLED"
+			// Khách đã trả tiền thì sàn phải hoàn lại, phần này không được chi cho nhà cung cấp
+			suborder.PayoutStatus = "VOID"
 			return tx.Save(&suborder).Error
 		})
 		if err != nil {
@@ -389,7 +402,8 @@ func (h *MarketplaceHandler) SupplierFinance(c *gin.Context) {
 		return
 	}
 	var suborders []models.SubOrder
-	h.db.Where("supplier_id = ?", profile.ID).Find(&suborders)
+	// Đơn chưa được khách thanh toán chưa là doanh thu của supplier
+	h.db.Where("supplier_id = ? AND fulfillment_status NOT IN ?", profile.ID, notVisibleToSupplier).Order("created_at desc").Find(&suborders)
 	var payouts []models.Payout
 	h.db.Where("supplier_id = ?", profile.ID).Order("created_at desc").Find(&payouts)
 	response.Success(c, http.StatusOK, "Lấy dữ liệu tài chính thành công", gin.H{"suborders": suborders, "payouts": payouts})

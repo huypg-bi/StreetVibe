@@ -56,3 +56,7 @@
 @media (max-width: 600px) { .profile-details-grid { grid-template-columns: 1fr; } }
 .profile-header-button:hover, .profile-primary-button:hover:not(:disabled), .profile-modal header button:hover, .profile-avatar-camera:hover { background: #000; color: #fff; }
 .profile-logout:hover { background: #d32f2f; color: #fff; }
+.profile-order-list .profile-order-supplier { color: #555; }
+.profile-order-confirm { grid-column: 1 / -1; min-height: 36px; border: 1px solid #000; border-radius: 0; background: #fff; color: #000; font-family: "JetBrains Mono", monospace; font-size: 10px; font-weight: 700; cursor: pointer; }
+.profile-order-confirm:hover:not(:disabled) { background: #000; color: #fff; }
+.profile-order-confirm:disabled { cursor: not-allowed; opacity: .55; }

@@ -20,6 +20,8 @@ import {
     getSupplierFinance,
 } from "../../../shared/api/marketplaceApi";
 import SupplierModal from "../components/SupplierModal";
+import SupplierOrdersPanel from "../components/SupplierOrdersPanel";
+import SupplierFinancePanel from "../components/SupplierFinancePanel";
 import StockEditModal from "../components/StockEditModal";
 import SupplierProductFormModal from "../components/SupplierProductFormModal";
 import PaginatedList from "../../../shared/components/PaginatedList";
@@ -63,7 +65,6 @@ export default function SupplierPage() {
     const [showProfileModal, setShowProfileModal] = useState(false);
     const [loading, setLoading] = useState(false);
     const [submitting, setSubmitting] = useState(false);
-    const financeSuborders = finance.suborders || [];
     const visibleProducts = products.filter((product) =>
         `${product.name || ""} ${product.description || ""}`.toLowerCase().includes(productSearch.toLowerCase())
     );
@@ -414,43 +415,30 @@ export default function SupplierPage() {
 
                 {section === "orders" && (
                     <>
-                        <h1>Đơn hàng con thương hiệu</h1>
-                        <PaginatedList items={suborders}>
-                            {(rows) => rows.map((order) => (
-                                <div className="supplier-order-row" key={order.id}>
-                                    <strong>{order.id}</strong>
-                                    <span>{formatVnd(order.subtotal)}</span>
-                                    <span>{(order.items || []).map((item) => `${item.sku || "-"} / ${item.color_name || "-"} / ${item.size_name || "-"} x${item.quantity}`).join(" | ")}</span>
-                                    <select value={order.fulfillment_status} onChange={async (e) => {
-                                        try {
-                                            await updateSubOrderStatus(order.id, e.target.value);
-                                            setSuborders((prev) => prev.map((x) => x.id === order.id ? { ...x, fulfillment_status: e.target.value } : x));
-                                        } catch (error) {
-                                            console.error("Không thể cập nhật trạng thái SubOrder:", error);
-                                            toast.error(getErrorMessage(error, "Không thể cập nhật trạng thái đơn hàng."));
-                                        }
-                                    }}>
-                                        {["PENDING", "PACKING", "READY_TO_SHIP", "CANCELLED", "COMPLETED"].map((status) => <option key={status}>{status}</option>)}
-                                    </select>
-                                </div>
-                            ))}
-                        </PaginatedList>
+                        <h1>Đơn hàng</h1>
+                        <p className="supplier-orders-hint">
+                            Mỗi thẻ là phần đơn của thương hiệu bạn. Đơn chỉ hiện sau khi khách đã thanh toán.
+                            Bạn đẩy đơn đến "Đang giao"; khi khách bấm "Đã nhận hàng", tiền mới đủ điều kiện để sàn chuyển cho bạn.
+                        </p>
+                        <SupplierOrdersPanel
+                            suborders={suborders}
+                            onChangeStatus={async (order, status) => {
+                                try {
+                                    await updateSubOrderStatus(order.id, status);
+                                    setSuborders((prev) => prev.map((x) => x.id === order.id ? { ...x, fulfillment_status: status } : x));
+                                } catch (error) {
+                                    console.error("Không thể cập nhật trạng thái SubOrder:", error);
+                                    toast.error(getErrorMessage(error, "Không thể cập nhật trạng thái đơn hàng."));
+                                }
+                            }}
+                        />
                     </>
                 )}
 
                 {section === "finance" && (
                     <>
                         <h1>Doanh thu & đối soát</h1>
-                        <PaginatedList items={financeSuborders}>
-                            {(rows) => rows.map((order) => (
-                                <div className="supplier-order-row" key={order.id}>
-                                    <strong>{order.id}</strong>
-                                    <span>Subtotal: {formatVnd(order.subtotal)}</span>
-                                    <span>Hoa hồng: {formatVnd(order.commission_amount)}</span>
-                                    <span>Net: {formatVnd(order.net_payout)}</span>
-                                </div>
-                            ))}
-                        </PaginatedList>
+                        <SupplierFinancePanel finance={finance} />
                     </>
                 )}
 

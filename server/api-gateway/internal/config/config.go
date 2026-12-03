@@ -12,6 +12,7 @@ type Config struct {
 	CustomerServiceURL string
 	MediaServiceURL    string
 	AIServiceURL       string
+	PaymentServiceURL  string
 	AllowedOrigins     string
 }
 
@@ -31,6 +32,7 @@ func LoadConfig() *Config {
 		CustomerServiceURL: getEnv("CUSTOMER_SERVICE_URL", "http://localhost:8083"),
 		MediaServiceURL:    getEnv("MEDIA_SERVICE_URL", "http://localhost:8084"),
 		AIServiceURL:       getEnv("AI_SERVICE_URL", "http://localhost:8085"),
+		PaymentServiceURL:  getEnv("PAYMENT_SERVICE_URL", "http://localhost:8086"),
 		AllowedOrigins:     getEnv("ALLOWED_ORIGINS", "*"),
 	}
 }

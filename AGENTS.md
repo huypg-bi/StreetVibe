@@ -21,6 +21,8 @@ Dự án StreetVibe được xây dựng theo mô hình **Microservices** (Backe
 | **Product Service** | `8082` | `product_db` | Quản lý danh mục (`/categories`) và sản phẩm (`/products`), lọc, phân trang. |
 | **Customer Service** | `8083` | `customer_db` | Giỏ hàng (`/cart`), Wishlist (`/wishlist`), Đánh giá sản phẩm (`/products/:id/reviews`). |
 | **Media Service** | `8084` | File System | Xử lý upload ảnh (`/media/upload`) và phục vụ file tĩnh (`/uploads/*`). |
+| **AI Service** | `8085` | `ai_db` | Kiểm duyệt sản phẩm, ghép outfit (Groq). |
+| **Payment Service** | `8086` | `payment_db` | Thanh toán payOS: tạo link + mã QR, nhận webhook, đối chiếu trạng thái, hủy link (`/payments/*`). |
 | **PostgreSQL** | `5432` | 3 DB độc lập | User: `postgres`, Password: `postgrespassword`. |
 
 ---
@@ -109,3 +111,31 @@ Hệ sinh thái giao diện của StreetVibe tuân thủ nghiêm ngặt ngôn ng
    * **Cart & Checkout (`/cart`):** All-in-one Checkout, khay giữ đồ Reservation Tray đếm ngược 15:00, mã VIP Drop Pass, bộ chọn thanh toán VietQR (tự tạo mã QR), MoMo, Stripe, COD.
    * **Admin Ops (`/admin`):** 4 thẻ KPI Drop, biểu đồ vận tốc chuyển đổi theo giờ, bảng điều hành kho Inventory Matrix, luồng đơn hàng và security log chống bot.
 
+
+---
+
+## 💳 7. Thanh Toán payOS & Chi Trả Supplier
+
+Tài khoản payOS dùng dịch vụ **Thu – nhận tiền không qua trung gian**: tiền khách chuyển **thẳng vào tài khoản ngân hàng của sàn**. payOS không chia tiền; sàn tự chi cho supplier (thủ công qua admin). Mã QR **hiển thị trực tiếp trên web của mình** (`PaymentQrPanel.jsx`, vẽ từ chuỗi `qrCode` payOS trả về), không dùng trang thanh toán của payOS.
+
+### Luồng đơn hàng
+1. `POST /api/v1/orders/checkout` (Customer Service): tạo Order → Product Service giữ kho, tạo SubOrder (`AWAITING_PAYMENT`, supplier chưa thấy) và áp voucher → Payment Service tạo link payOS → trả `{order, payment{qr_code,...}}`.
+2. Đơn được giữ **5 phút** (`PAYMENT_WINDOW_SECONDS`, mặc định 300). Mỗi khách chỉ có **1 đơn chờ thanh toán** (409 `PENDING_ORDER_EXISTS`). Sweeper trong customer-service (10 giây/lần) hủy đơn quá hạn, hoàn kho, trả lượt voucher.
+3. payOS gọi `POST /api/v1/payments/webhook` (không JWT, **kiểm chữ ký HMAC bằng Checksum Key** và số tiền). Frontend cũng poll `GET /payments/order/:orderId`; khi còn `PENDING` backend tự hỏi payOS nên không phụ thuộc hoàn toàn vào webhook.
+4. Payment Service báo `POST /orders/internal/:id/paid` → Order `PAID/PROCESSING`, SubOrder `AWAITING_PAYMENT → PENDING`, xóa sản phẩm đã mua khỏi giỏ. Gửi lại thông báo mỗi 30 giây nếu chưa báo được.
+5. Supplier đẩy SubOrder đến `SHIPPED` (supplier **không** tự đặt `COMPLETED`). Khách bấm **"Đã nhận hàng"** (`POST /orders/:id/confirm-received`) → SubOrder `COMPLETED`, `payout_status = ELIGIBLE`.
+6. Admin (`/admin` > tab Chi trả, `GET/POST /marketplace/admin/payouts`) chuyển khoản phần `net_payout` cho supplier, giữ lại phí sàn rồi bấm "Đã chuyển khoản". `payout_status`: `UNPAID → ELIGIBLE → IN_PAYOUT → PAID` (`VOID` nếu đơn hủy).
+
+### Quy tắc tiền
+* Phí sàn = `CommissionRate` của supplier (mặc định 10%) × tiền hàng của SubOrder; supplier nhận `net_payout = subtotal − commission`.
+* **Voucher do sàn chịu**: giảm tiền khách trả, **không** giảm phần supplier nhận. Mức giảm bị chặn tối đa bằng tổng phí sàn của đơn để **sàn không bao giờ lỗ** (`voucherDiscount` trong `marketplace_checkout_handler.go`, có test).
+* Phí ship tạm thời bằng 0. Số tiền gửi payOS luôn do server tính từ database, không tin client.
+* Chỉ hỗ trợ thanh toán payOS QR (đã bỏ MoMo, Stripe, COD).
+
+### Cấu hình (`server/.env`, KHÔNG commit)
+`PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY` (lấy ở my.payos.vn > Kênh thanh toán); tùy chọn `PAYOS_WEBHOOK_URL` (URL public trỏ vào Gateway, vd `https://xxxx.ngrok-free.app/api/v1/payments/webhook`, service tự đăng ký với payOS lúc khởi động) và `FRONTEND_URL`. Chi tiết: `server/services/payment-service/.env.example`.
+
+### Lưu ý kỹ thuật
+* Mọi đường dẫn có `/internal/` bị Gateway chặn; service gọi nhau bằng token nội bộ (`shared/internalauth` giữa payment ↔ customer, token chung giữa customer ↔ product).
+* `orderCode` của payOS là số nguyên duy nhất, không dùng UUID đơn hàng.
+* Đơn đã trả tiền nhưng bị đóng (hoặc sai số tiền) được đánh dấu `REFUND_REQUIRED` để admin hoàn tiền thủ công rồi ghi nhận `REFUNDED`.

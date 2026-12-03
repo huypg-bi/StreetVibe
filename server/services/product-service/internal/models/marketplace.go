@@ -69,8 +69,10 @@ type SubOrder struct {
 	CommissionAmount  float64        `gorm:"type:decimal(12,2);not null" json:"commission_amount"`
 	NetPayout         float64        `gorm:"type:decimal(12,2);not null" json:"net_payout"`
 	FulfillmentStatus string         `gorm:"type:varchar(20);not null;default:'PENDING';index" json:"fulfillment_status"`
-	PayoutStatus      string         `gorm:"type:varchar(20);not null;default:'UNPAID';index" json:"payout_status"`
-	Items             []SubOrderItem `gorm:"foreignKey:SubOrderID" json:"items,omitempty"`
+	// UNPAID (chưa đủ điều kiện) -> ELIGIBLE (khách đã nhận, chờ sàn chi) -> IN_PAYOUT -> PAID; VOID nếu đơn bị hủy
+	PayoutStatus string         `gorm:"type:varchar(20);not null;default:'UNPAID';index" json:"payout_status"`
+	PayoutID     *uuid.UUID     `gorm:"type:uuid;index" json:"payout_id,omitempty"`
+	Items        []SubOrderItem `gorm:"foreignKey:SubOrderID" json:"items,omitempty"`
 	CreatedAt         time.Time      `json:"created_at"`
 	UpdatedAt         time.Time      `json:"updated_at"`
 }

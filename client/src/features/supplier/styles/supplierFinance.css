@@ -1,0 +1,120 @@
+.supplier-finance-panel {
+    display: flex;
+    flex-direction: column;
+}
+
+.supplier-finance-cards {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 8px;
+}
+
+.supplier-finance-cards article {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 14px;
+    border: 1px solid #000;
+    background: #f9f9f9;
+}
+
+.supplier-finance-cards span {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+}
+
+.supplier-finance-cards strong {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 22px;
+}
+
+.supplier-finance-cards small {
+    color: #666;
+    font-size: 12px;
+}
+
+.supplier-finance-heading {
+    margin: 24px 0 10px;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 13px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.supplier-finance-heading::before {
+    content: "// ";
+}
+
+.supplier-finance-empty {
+    margin: 0;
+    padding: 20px 12px;
+    border: 1px solid #e0e0e0;
+    color: #666;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 13px;
+}
+
+.supplier-finance-head,
+.supplier-finance-row {
+    display: grid;
+    grid-template-columns: 150px repeat(3, minmax(0, 1fr)) 200px;
+    gap: 12px;
+    align-items: center;
+}
+
+.supplier-finance-head {
+    padding: 8px 12px;
+    border: 1px solid #000;
+    background: #f3f3f3;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.supplier-finance-row {
+    padding: 12px;
+    border: 1px solid #e0e0e0;
+    border-top: 0;
+    background: #fff;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 13px;
+}
+
+.supplier-finance-code {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.supplier-finance-code small,
+.supplier-finance-row small {
+    color: #666;
+    font-size: 11px;
+    overflow-wrap: anywhere;
+}
+
+.supplier-finance-payout {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    margin-bottom: 8px;
+    border: 1px solid #e0e0e0;
+    background: #fff;
+}
+
+@media (max-width: 900px) {
+    .supplier-finance-cards,
+    .supplier-finance-row {
+        grid-template-columns: 1fr;
+    }
+
+    .supplier-finance-head {
+        display: none;
+    }
+}

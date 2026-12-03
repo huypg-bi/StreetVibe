@@ -1,0 +1,134 @@
+.admin-orders {
+    border: 1px solid #000;
+    background: #fff;
+    padding: 20px;
+}
+
+.admin-orders-title {
+    margin: 0 0 16px;
+    font-size: 18px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.admin-orders-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+
+.admin-orders-chip {
+    padding: 8px 12px;
+    border: 1px solid #000;
+    border-radius: 0;
+    background: #fff;
+    color: #000;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 12px;
+    text-transform: uppercase;
+    cursor: pointer;
+}
+
+.admin-orders-chip.is-active {
+    background: #000;
+    color: #fff;
+}
+
+.admin-orders-head,
+.admin-orders-row {
+    display: grid;
+    grid-template-columns: 150px minmax(0, 1fr) 130px 190px 130px;
+    gap: 16px;
+    align-items: center;
+}
+
+.admin-orders-head {
+    padding: 8px 12px;
+    background: #f3f3f3;
+    border: 1px solid #000;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+}
+
+.admin-orders-row {
+    padding: 14px 12px;
+    border: 1px solid #e0e0e0;
+    border-top: 0;
+    background: #fff;
+}
+
+.admin-orders-code,
+.admin-orders-items,
+.admin-orders-status {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.admin-orders-code strong {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 15px;
+}
+
+.admin-orders-code small,
+.admin-orders-items small,
+.admin-orders-status small {
+    color: #666;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 11px;
+}
+
+.admin-orders-items span {
+    overflow-wrap: anywhere;
+}
+
+.admin-orders-amount {
+    font-family: "JetBrains Mono", monospace;
+}
+
+.admin-orders-status {
+    align-items: flex-start;
+}
+
+.admin-orders-actions button {
+    padding: 8px 10px;
+    border: 1px solid #000;
+    border-radius: 0;
+    background: #fff;
+    color: #000;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 11px;
+    cursor: pointer;
+}
+
+.admin-orders-actions button:hover {
+    background: #000;
+    color: #fff;
+}
+
+.admin-orders-empty {
+    margin: 0;
+    padding: 24px 12px;
+    border: 1px solid #e0e0e0;
+    border-top: 0;
+    color: #666;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 13px;
+}
+
+@media (max-width: 900px) {
+    .admin-orders-head {
+        display: none;
+    }
+
+    .admin-orders-row {
+        grid-template-columns: 1fr;
+        gap: 8px;
+        border-top: 1px solid #e0e0e0;
+        margin-bottom: 8px;
+    }
+}

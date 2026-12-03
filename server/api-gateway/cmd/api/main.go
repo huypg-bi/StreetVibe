@@ -42,7 +42,22 @@ func main() {
 		log.Fatalf("Khởi tạo AI proxy thất bại: %v", err)
 	}
 
+	paymentProxy, err := proxy.NewGatewayProxy(cfg.PaymentServiceURL)
+	if err != nil {
+		log.Fatalf("Khởi tạo Payment proxy thất bại: %v", err)
+	}
+
 	r := gin.Default()
+
+	// Endpoint /internal/ chỉ để các service gọi nhau trong mạng Docker, không bao giờ đi qua Gateway
+	r.Use(func(c *gin.Context) {
+		if strings.Contains(c.Request.URL.Path, "/internal/") {
+			response.Forbidden(c, "Endpoint nội bộ không được truy cập qua API Gateway")
+			c.Abort()
+			return
+		}
+		c.Next()
+	})
 
 	// 1. CORS Middleware (Cho phép React Frontend gọi API)
 	r.Use(middleware.CORSMiddleware())
@@ -60,6 +75,7 @@ func main() {
 				"customer_service": cfg.CustomerServiceURL,
 				"media_service":    cfg.MediaServiceURL,
 				"ai_service":       cfg.AIServiceURL,
+				"payment_service":  cfg.PaymentServiceURL,
 			},
 		})
 	})
@@ -134,6 +150,11 @@ func main() {
 		})
 		v1.Any("/orders/*any", func(c *gin.Context) {
 			customerProxy.Handle(c)
+		})
+
+		// Payment routes (/api/v1/payments/*): QR/trạng thái của khách và webhook từ payOS
+		v1.Any("/payments/*any", func(c *gin.Context) {
+			paymentProxy.Handle(c)
 		})
 
 		// Media routes (/api/v1/media/*)

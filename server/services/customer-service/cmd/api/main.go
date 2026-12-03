@@ -3,6 +3,7 @@ package main
 import (
 	"log"
 	"net/http"
+	"time"
 
 	"streetvibe/customer-service/internal/config"
 	"streetvibe/customer-service/internal/database"
@@ -43,7 +44,9 @@ func main() {
 		cartHandler = handlers.NewCartHandler(cartService, cfg.ProductServiceURL, cfg.InternalServiceToken)
 		wishlistHandler = handlers.NewWishlistHandler(wishlistService)
 		reviewHandler = handlers.NewReviewHandler(reviewService)
-		orderHandler = handlers.NewOrderHandler(db, cfg.ProductServiceURL, cfg.InternalServiceToken)
+		orderHandler = handlers.NewOrderHandler(db, cfg.ProductServiceURL, cfg.PaymentServiceURL, cfg.InternalServiceToken, cfg.JWTSecret, cfg.PaymentWindow)
+		// Hủy đơn quá hạn thanh toán để trả hàng về kho
+		go orderHandler.RunExpirySweeper(10 * time.Second)
 	}
 
 	// Router
@@ -95,10 +98,16 @@ func main() {
 				reviewsGroup.POST("", middleware.AuthMiddleware(cfg), reviewHandler.AddOrUpdateReview)
 			}
 
+			// Payment Service báo đơn đã trả tiền: không có JWT, xác thực bằng token nội bộ
+			if orderHandler != nil {
+				v1.POST("/orders/internal/:id/paid", orderHandler.InternalPaid)
+			}
 			orderGroup := v1.Group("/orders")
 			orderGroup.Use(middleware.AuthMiddleware(cfg))
 			if orderHandler != nil {
 				orderGroup.POST("/checkout", orderHandler.Checkout)
+				orderGroup.POST("/:id/cancel", orderHandler.CancelOrder)
+				orderGroup.POST("/:id/confirm-received", orderHandler.ConfirmReceived)
 				orderGroup.GET("/my", orderHandler.GetMyOrders)
 				orderGroup.GET("/admin", orderHandler.AdminListOrders)
 				orderGroup.PUT("/admin/:id", orderHandler.AdminUpdateOrder)

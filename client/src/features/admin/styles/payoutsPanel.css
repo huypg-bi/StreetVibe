@@ -1,0 +1,163 @@
+.payouts-panel {
+    border: 1px solid #000;
+    background: #fff;
+    padding: 20px;
+}
+
+.payouts-title {
+    margin: 0 0 16px;
+    font-size: 18px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.payouts-summary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.payouts-summary article {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 14px;
+    border: 1px solid #000;
+    background: #f9f9f9;
+}
+
+.payouts-summary span {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+}
+
+.payouts-summary strong {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 22px;
+}
+
+.payouts-summary small {
+    color: #666;
+    font-size: 12px;
+}
+
+.payouts-steps {
+    margin: 0 0 8px;
+    padding: 12px 12px 12px 32px;
+    border: 1px dashed #000;
+    background: #f3f3f3;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.payouts-heading {
+    margin: 24px 0 10px;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 13px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.payouts-heading::before {
+    content: "// ";
+}
+
+.payouts-empty {
+    margin: 0;
+    padding: 20px 12px;
+    border: 1px solid #e0e0e0;
+    color: #666;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 13px;
+}
+
+.payouts-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.2fr) auto;
+    gap: 20px;
+    align-items: center;
+    padding: 14px;
+    margin-bottom: 8px;
+    border: 1px solid #e0e0e0;
+    background: #fff;
+}
+
+.payouts-card-main {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.payouts-card-main small {
+    color: #666;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 11px;
+    overflow-wrap: anywhere;
+}
+
+.payouts-figures {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0;
+}
+
+.payouts-figures div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 13px;
+}
+
+.payouts-figures dt {
+    color: #444;
+}
+
+.payouts-figures dd {
+    margin: 0;
+    font-family: "JetBrains Mono", monospace;
+}
+
+.payouts-figures .is-total {
+    padding-top: 6px;
+    border-top: 1px solid #000;
+    font-weight: 700;
+}
+
+.payouts-side {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+}
+
+.payouts-action {
+    padding: 10px 14px;
+    border: 1px solid #000;
+    border-radius: 0;
+    background: #000;
+    color: #fff;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.payouts-action:hover {
+    background: #fff;
+    color: #000;
+}
+
+@media (max-width: 900px) {
+    .payouts-summary,
+    .payouts-card {
+        grid-template-columns: 1fr;
+    }
+
+    .payouts-side {
+        align-items: flex-start;
+    }
+}

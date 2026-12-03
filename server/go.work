@@ -7,5 +7,6 @@ use (
 	./services/product-service
 	./services/ai-service
 	./services/customer-service
+	./services/payment-service
 	./services/media-service
 )

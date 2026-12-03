@@ -52,6 +52,9 @@ export const runModeration = async () => unwrap(await apiClient.post("/marketpla
 export const getModerationJob = async () => unwrap(await apiClient.get("/marketplace/admin/moderation/job"));
 export const cancelModeration = async () => unwrap(await apiClient.post("/marketplace/admin/moderation/cancel"));
 export const getAdminDashboard = async () => unwrap(await apiClient.get("/marketplace/admin/dashboard"));
+export const getAdminPayouts = async () => unwrap(await apiClient.get("/marketplace/admin/payouts"));
+export const quoteVoucher = async (code, items) =>
+    unwrap(await apiClient.post("/marketplace/vouchers/quote", { code, items }));
 export const createPayout = async (payload) => unwrap(await apiClient.post("/marketplace/admin/payouts", payload));
 export const markPayoutPaid = async (id, transactionNote = "") =>
     unwrap(await apiClient.post(`/marketplace/admin/payouts/${id}/paid`, { transaction_note: transactionNote }));

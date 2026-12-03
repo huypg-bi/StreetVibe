@@ -106,7 +106,37 @@ services:
       DB_NAME: customer_db
       JWT_SECRET: ${JWT_SECRET:-super-secret-streetvibe-jwt-key-2026}
       PRODUCT_SERVICE_URL: http://product-service:${PRODUCT_SERVICE_PORT:-8082}
+      PAYMENT_SERVICE_URL: http://payment-service:8086
     # Không mở cổng ra máy ngoài: mọi yêu cầu đi qua API Gateway
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - streetvibe-network
+
+  # Thanh toán payOS (QR hiển thị trên web của mình). Khóa payOS đặt trong server/.env
+  payment-service:
+    container_name: streetvibe-payment-service
+    build:
+      context: .
+      dockerfile: ./services/payment-service/Dockerfile
+    restart: always
+    environment:
+      PORT: 8086
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-postgrespassword}
+      DB_NAME: payment_db
+      JWT_SECRET: ${JWT_SECRET:-super-secret-streetvibe-jwt-key-2026}
+      CUSTOMER_SERVICE_URL: http://customer-service:${CUSTOMER_SERVICE_PORT:-8083}
+      PAYOS_CLIENT_ID: ${PAYOS_CLIENT_ID:-}
+      PAYOS_API_KEY: ${PAYOS_API_KEY:-}
+      PAYOS_CHECKSUM_KEY: ${PAYOS_CHECKSUM_KEY:-}
+      PAYOS_BASE_URL: ${PAYOS_BASE_URL:-https://api-merchant.payos.vn}
+      PAYOS_WEBHOOK_URL: ${PAYOS_WEBHOOK_URL:-}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
+    # Không mở cổng ra máy ngoài: khách và payOS đều đi qua API Gateway
     depends_on:
       postgres:
         condition: service_healthy
@@ -144,12 +174,14 @@ services:
       CUSTOMER_SERVICE_URL: http://customer-service:${CUSTOMER_SERVICE_PORT:-8083}
       MEDIA_SERVICE_URL: http://media-service:${MEDIA_SERVICE_PORT:-8084}
       AI_SERVICE_URL: http://ai-service:8085
+      PAYMENT_SERVICE_URL: http://payment-service:8086
     ports:
       - "${GATEWAY_PORT:-8080}:${GATEWAY_PORT:-8080}"
     depends_on:
       - auth-service
       - product-service
       - customer-service
+      - payment-service
       - media-service
       - ai-service
     networks:

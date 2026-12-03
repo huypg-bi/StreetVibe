@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -87,8 +88,19 @@ func reserveStock(tx *gorm.DB, item reserveItem) (reservedItem, error) {
 	return reserved, nil
 }
 
-// createSubOrders tách đơn theo nhà cung cấp. Sản phẩm cũ chưa gắn nhà cung cấp thì không có SubOrder.
-func createSubOrders(tx *gorm.DB, orderID uuid.UUID, items []reservedItem) error {
+// StatusAwaitingPayment là trạng thái SubOrder từ lúc đặt đến khi khách trả tiền: nhà cung cấp chưa thấy đơn.
+const StatusAwaitingPayment = "AWAITING_PAYMENT"
+
+// StatusExpired là SubOrder của đơn khách không thanh toán (hết hạn hoặc tự hủy): supplier chưa từng thấy đơn này.
+const StatusExpired = "EXPIRED"
+
+// notVisibleToSupplier là các trạng thái supplier không cần thấy vì chưa có đơn thật.
+var notVisibleToSupplier = []string{StatusAwaitingPayment, StatusExpired}
+
+// createSubOrders tách đơn theo nhà cung cấp và trả về tổng phí sàn của các SubOrder.
+// Sản phẩm cũ chưa gắn nhà cung cấp thì không có SubOrder.
+func createSubOrders(tx *gorm.DB, orderID uuid.UUID, items []reservedItem) (float64, error) {
+	var totalCommission float64
 	grouped := map[uuid.UUID][]reservedItem{}
 	for _, item := range items {
 		supplierID, err := uuid.Parse(item.SupplierID)
@@ -99,7 +111,7 @@ func createSubOrders(tx *gorm.DB, orderID uuid.UUID, items []reservedItem) error
 	for supplierID, lines := range grouped {
 		var profile models.SupplierProfile
 		if err := tx.First(&profile, "id = ?", supplierID).Error; err != nil {
-			return err
+			return 0, err
 		}
 		subtotal := 0.0
 		for _, line := range lines {
@@ -109,15 +121,16 @@ func createSubOrders(tx *gorm.DB, orderID uuid.UUID, items []reservedItem) error
 		suborder := models.SubOrder{
 			OrderID: orderID, SupplierID: supplierID, Subtotal: subtotal,
 			CommissionRate: profile.CommissionRate, CommissionAmount: commission, NetPayout: subtotal - commission,
-			FulfillmentStatus: "PENDING", PayoutStatus: "UNPAID",
+			FulfillmentStatus: StatusAwaitingPayment, PayoutStatus: "UNPAID",
 		}
 		if err := tx.Create(&suborder).Error; err != nil {
-			return err
+			return 0, err
 		}
+		totalCommission += commission
 		for _, line := range lines {
 			variantID, err := uuid.Parse(line.VariantID)
 			if err != nil {
-				return err
+				return 0, err
 			}
 			suborderItem := models.SubOrderItem{
 				SubOrderID: suborder.ID, VariantID: variantID, ProductName: line.ProductName,
@@ -126,11 +139,54 @@ func createSubOrders(tx *gorm.DB, orderID uuid.UUID, items []reservedItem) error
 				Subtotal: line.UnitPrice * float64(line.Quantity),
 			}
 			if err := tx.Create(&suborderItem).Error; err != nil {
-				return err
+				return 0, err
 			}
 		}
 	}
-	return nil
+	return totalCommission, nil
+}
+
+// voucherDiscount tính tiền giảm do sàn chịu. Mức giảm không bao giờ vượt phí sàn của đơn,
+// nên sau voucher sàn vẫn không lỗ và nhà cung cấp vẫn nhận đủ phần của mình.
+func voucherDiscount(percent, subtotal, commission float64) (amount float64, capped bool) {
+	amount = math.Floor(subtotal * percent / 100)
+	if limit := math.Floor(commission); amount > limit {
+		return limit, true
+	}
+	return amount, false
+}
+
+type voucherResult struct {
+	Code    string  `json:"voucher_code"`
+	Percent float64 `json:"voucher_percent"`
+	Amount  float64 `json:"discount_amount"`
+	Capped  bool    `json:"discount_capped"`
+}
+
+// applyVoucher dùng một lượt của voucher trong cùng giao dịch với việc giữ kho.
+func applyVoucher(tx *gorm.DB, rawCode string, subtotal, commission float64) (*voucherResult, error) {
+	code := strings.TrimSpace(rawCode)
+	if code == "" {
+		return nil, nil
+	}
+	var voucher models.Voucher
+	if err := tx.Where("UPPER(code) = UPPER(?) AND is_active = ?", code, true).First(&voucher).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, unavailableError{"Mã voucher không tồn tại hoặc đã tắt"}
+		}
+		return nil, err
+	}
+	// Điều kiện nằm trong câu UPDATE để hai đơn cùng lúc không dùng quá số lượt
+	used := tx.Model(&models.Voucher{}).Where("id = ? AND (max_uses = 0 OR used_count < max_uses)", voucher.ID).
+		Update("used_count", gorm.Expr("used_count + 1"))
+	if used.Error != nil {
+		return nil, used.Error
+	}
+	if used.RowsAffected == 0 {
+		return nil, unavailableError{"Voucher đã hết lượt sử dụng"}
+	}
+	amount, capped := voucherDiscount(voucher.DiscountPercent, subtotal, commission)
+	return &voucherResult{Code: voucher.Code, Percent: voucher.DiscountPercent, Amount: amount, Capped: capped}, nil
 }
 
 // InternalReserveCheckout giữ kho cho cả đơn trong một giao dịch: một dòng lỗi thì không trừ gì.
@@ -139,8 +195,9 @@ func (h *MarketplaceHandler) InternalReserveCheckout(c *gin.Context) {
 		return
 	}
 	var req struct {
-		OrderID string        `json:"order_id" binding:"required,uuid"`
-		Items   []reserveItem `json:"items" binding:"required,min=1,max=100,dive"`
+		OrderID     string        `json:"order_id" binding:"required,uuid"`
+		VoucherCode string        `json:"voucher_code" binding:"max=50"`
+		Items       []reserveItem `json:"items" binding:"required,min=1,max=100,dive"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Dữ liệu đặt hàng không hợp lệ", err.Error())
@@ -148,15 +205,23 @@ func (h *MarketplaceHandler) InternalReserveCheckout(c *gin.Context) {
 	}
 	orderID := uuid.MustParse(req.OrderID)
 	var reserved []reservedItem
+	var voucher *voucherResult
 	err := h.db.Transaction(func(tx *gorm.DB) error {
+		var subtotal float64
 		for _, item := range req.Items {
 			line, err := reserveStock(tx, item)
 			if err != nil {
 				return err
 			}
 			reserved = append(reserved, line)
+			subtotal += line.UnitPrice * float64(line.Quantity)
 		}
-		return createSubOrders(tx, orderID, reserved)
+		commission, err := createSubOrders(tx, orderID, reserved)
+		if err != nil {
+			return err
+		}
+		voucher, err = applyVoucher(tx, req.VoucherCode, subtotal, commission)
+		return err
 	})
 	var unavailable unavailableError
 	if errors.As(err, &unavailable) {
@@ -168,7 +233,12 @@ func (h *MarketplaceHandler) InternalReserveCheckout(c *gin.Context) {
 		response.InternalError(c, "Không thể giữ hàng cho đơn")
 		return
 	}
-	response.Success(c, http.StatusCreated, "Đã trừ tồn kho và tạo SubOrder", gin.H{"order_id": orderID, "items": reserved})
+	data := gin.H{"order_id": orderID, "items": reserved, "discount_amount": 0.0}
+	if voucher != nil {
+		data["discount_amount"], data["voucher_code"], data["voucher_percent"], data["discount_capped"] =
+			voucher.Amount, voucher.Code, voucher.Percent, voucher.Capped
+	}
+	response.Success(c, http.StatusCreated, "Đã trừ tồn kho và tạo SubOrder", data)
 }
 
 func (h *MarketplaceHandler) GetTrending(c *gin.Context) {

@@ -1,0 +1,185 @@
+/* Thanh toán payOS: mã QR hiển thị trực tiếp trên trang giỏ hàng (Atelier Brutal) */
+.payment-qr-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 20px;
+  border: 1px solid #000;
+  background: #fff;
+  border-radius: 0;
+  box-shadow: none;
+  text-align: center;
+}
+
+.payment-qr-tag {
+  align-self: flex-start;
+  color: #d32f2f;
+}
+
+.payment-qr-timer {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid #000;
+  background: #f3f3f3;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.payment-qr-timer strong {
+  font-size: 22px;
+}
+
+.payment-qr-timer strong.is-urgent {
+  color: #d32f2f;
+}
+
+.payment-qr-code {
+  padding: 6px;
+  border: 1px solid #000;
+  background: #fff;
+  line-height: 0;
+}
+
+.payment-qr-hint {
+  margin: 0;
+  color: #666;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.payment-qr-details {
+  width: 100%;
+  margin: 0;
+  border: 1px solid #000;
+  text-align: left;
+}
+
+.payment-qr-details > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #e0e0e0;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12px;
+}
+
+.payment-qr-details > div:last-child {
+  border-bottom: 0;
+}
+
+.payment-qr-details dt {
+  color: #666;
+}
+
+.payment-qr-details dd {
+  margin: 0;
+  font-weight: 700;
+  word-break: break-all;
+  text-align: right;
+}
+
+.payment-qr-cancel {
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1px solid #d32f2f;
+  background: #fff;
+  color: #d32f2f;
+  border-radius: 0;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.payment-qr-cancel:hover:not(:disabled) {
+  background: #d32f2f;
+  color: #fff;
+}
+
+.payment-qr-cancel:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.payment-qr-success,
+.payment-qr-expired {
+  align-items: flex-start;
+  text-align: left;
+}
+
+.payment-qr-success h3,
+.payment-qr-expired h3 {
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.payment-qr-success p,
+.payment-qr-expired p {
+  margin: 0;
+  color: #444;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.payment-qr-expired {
+  border-color: #d32f2f;
+}
+
+/* Ô nhập voucher trong phần tóm tắt giỏ hàng */
+.payment-voucher-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.payment-voucher-row {
+  display: flex;
+  gap: 8px;
+}
+
+.payment-voucher-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid #000;
+  border-radius: 0;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12px;
+  text-transform: uppercase;
+}
+
+.payment-voucher-row button {
+  padding: 8px 12px;
+  border: 1px solid #000;
+  background: #fff;
+  border-radius: 0;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.payment-voucher-row button:hover:not(:disabled) {
+  background: #000;
+  color: #fff;
+}
+
+.payment-voucher-row button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.payment-voucher-discount {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: #d32f2f;
+  font-weight: 700;
+}

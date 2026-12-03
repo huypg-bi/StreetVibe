@@ -19,7 +19,7 @@ func AuthForwarder(cfg *config.Config) gin.HandlerFunc {
 		}
 
 		// IP thật của khách, có chữ ký để service phía sau tin được
-		clientip.Set(c.Request, cfg.JWTSecret)
+		clientip.Set(c.Request, cfg.JWTSecret, cfg.ClientIPHeader)
 
 		authHeader := c.GetHeader("Authorization")
 		if authHeader != "" {

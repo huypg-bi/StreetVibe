@@ -291,7 +291,7 @@ export default function ProfilePage() {
                     <form className="profile-card" onSubmit={changePassword}>
                         <h2>Đổi mật khẩu</h2>
                         <label>MẬT KHẨU HIỆN TẠI<input type="password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} required /></label>
-                        <label>MẬT KHẨU MỚI<input type="password" minLength={6} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} required /></label>
+                        <label>MẬT KHẨU MỚI<input type="password" minLength={8} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} required /></label>
                         <button type="submit" className="profile-primary-button">CẬP NHẬT MẬT KHẨU</button>
                     </form>
 
@@ -303,8 +303,9 @@ export default function ProfilePage() {
                             <div className="profile-order-list">
                                 {orders.map((order) => {
                                     const suppliers = order.suppliers || [];
-                                    const canConfirm = order.status !== "COMPLETED"
-                                        && suppliers.some((supplier) => supplier.fulfillment_status === "SHIPPED");
+                                    // Đơn không có thương hiệu (hàng của sàn) thì không có tiến độ giao, khách tự xác nhận
+                                    const canConfirm = order.status !== "COMPLETED" && order.payment_status === "PAID"
+                                        && (suppliers.length === 0 || suppliers.some((supplier) => supplier.fulfillment_status === "SHIPPED"));
                                     return (
                                         <article key={order.id}>
                                             <strong>#{order.id.slice(0, 8).toUpperCase()}</strong>

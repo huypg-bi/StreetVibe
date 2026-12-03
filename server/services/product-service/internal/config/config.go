@@ -18,6 +18,9 @@ type Config struct {
 	MediaServiceURL string
 	// Địa chỉ công khai của ảnh upload (host:port của API Gateway)
 	PublicBaseURL string
+	// Ảnh trên Cloudinary của dự án cũng được coi là ảnh của hệ thống
+	CloudinaryURL    string
+	CloudinaryFolder string
 }
 
 func getEnv(key string, defaultVal string) string {
@@ -41,5 +44,8 @@ func LoadConfig() *Config {
 		AIServiceURL:    getEnv("AI_SERVICE_URL", "http://localhost:8085"),
 		MediaServiceURL: getEnv("MEDIA_SERVICE_URL", "http://localhost:8084"),
 		PublicBaseURL:   getEnv("PUBLIC_BASE_URL", "http://localhost:8080"),
+
+		CloudinaryURL:    getEnv("CLOUDINARY_URL", ""),
+		CloudinaryFolder: getEnv("CLOUDINARY_FOLDER", ""),
 	}
 }

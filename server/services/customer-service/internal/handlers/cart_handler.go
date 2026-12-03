@@ -7,22 +7,23 @@ import (
 	"time"
 
 	"streetvibe/customer-service/internal/services"
+	"streetvibe/shared/internalauth"
 	"streetvibe/shared/response"
 
 	"github.com/gin-gonic/gin"
 )
 
 type CartHandler struct {
-	service              services.CartService
-	productServiceURL    string
-	internalServiceToken string
+	service           services.CartService
+	productServiceURL string
+	secret            string
 }
 
-func NewCartHandler(service services.CartService, productServiceURL, internalServiceToken string) *CartHandler {
+func NewCartHandler(service services.CartService, productServiceURL, secret string) *CartHandler {
 	return &CartHandler{
-		service:              service,
-		productServiceURL:    productServiceURL,
-		internalServiceToken: internalServiceToken,
+		service:           service,
+		productServiceURL: productServiceURL,
+		secret:            secret,
 	}
 }
 
@@ -54,7 +55,7 @@ func (h *CartHandler) checkVariant(c *gin.Context, endpoint, productID, variantI
 		return unavailable()
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Internal-Service-Token", h.internalServiceToken)
+	internalauth.Set(req, h.secret)
 	client := &http.Client{Timeout: 5 * time.Second}
 	res, err := client.Do(req)
 	if err != nil {

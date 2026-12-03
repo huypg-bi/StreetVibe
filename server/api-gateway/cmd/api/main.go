@@ -3,18 +3,21 @@ package main
 import (
 	"log"
 	"net/http"
+	"os"
 	"strings"
 
 	"streetvibe/api-gateway/internal/config"
 	"streetvibe/api-gateway/internal/middleware"
 	"streetvibe/api-gateway/internal/proxy"
 	"streetvibe/shared/response"
+	"streetvibe/shared/secureconfig"
 
 	"github.com/gin-gonic/gin"
 )
 
 func main() {
 	cfg := config.LoadConfig()
+	secureconfig.MustBeSafe(cfg.Environment, cfg.JWTSecret, "")
 
 	// Initialize Proxies for Downstream Services
 	authProxy, err := proxy.NewGatewayProxy(cfg.AuthServiceURL)
@@ -60,7 +63,7 @@ func main() {
 	})
 
 	// 1. CORS Middleware (Cho phép React Frontend gọi API)
-	r.Use(middleware.CORSMiddleware())
+	r.Use(middleware.CORSMiddleware(cfg.AllowedOrigins))
 
 	// 2. Auth Forwarder Middleware (Tự động giải mã JWT và forward User-Id)
 	r.Use(middleware.AuthForwarder(cfg))
@@ -180,7 +183,7 @@ func main() {
 	log.Printf("👉 Frontend kết nối tại: http://localhost:%s/api/v1", cfg.Port)
 	log.Printf("==================================================")
 
-	if err := r.Run(":" + cfg.Port); err != nil {
+	if err := r.Run(os.Getenv("BIND_HOST") + ":" + cfg.Port); err != nil {
 		log.Fatalf("API Gateway không thể khởi chạy: %v", err)
 	}
 }

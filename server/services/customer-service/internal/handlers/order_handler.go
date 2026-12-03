@@ -19,20 +19,21 @@ import (
 	"gorm.io/gorm"
 )
 
+var errPendingOrder = errors.New("khách đang có đơn chờ thanh toán")
+
 type OrderHandler struct {
-	db                   *gorm.DB
-	productServiceURL    string
-	paymentServiceURL    string
-	internalServiceToken string
-	jwtSecret            string
-	paymentWindow        time.Duration // thời gian giữ hàng và mã QR của đơn chưa thanh toán
-	http                 *http.Client
+	db                *gorm.DB
+	productServiceURL string
+	paymentServiceURL string
+	jwtSecret         string
+	paymentWindow     time.Duration // thời gian giữ hàng và mã QR của đơn chưa thanh toán
+	http              *http.Client
 }
 
-func NewOrderHandler(db *gorm.DB, productServiceURL, paymentServiceURL, internalServiceToken, jwtSecret string, paymentWindow time.Duration) *OrderHandler {
+func NewOrderHandler(db *gorm.DB, productServiceURL, paymentServiceURL, jwtSecret string, paymentWindow time.Duration) *OrderHandler {
 	return &OrderHandler{
 		db: db, productServiceURL: productServiceURL, paymentServiceURL: paymentServiceURL,
-		internalServiceToken: internalServiceToken, jwtSecret: jwtSecret, paymentWindow: paymentWindow,
+		jwtSecret: jwtSecret, paymentWindow: paymentWindow,
 		http: &http.Client{Timeout: 15 * time.Second},
 	}
 }
@@ -108,7 +109,7 @@ func (h *OrderHandler) call(method, url string, payload interface{}, sign func(*
 
 func (h *OrderHandler) callProduct(path string, payload interface{}) callResult {
 	return h.call(http.MethodPost, h.productServiceURL+"/api/v1/marketplace/internal/"+path, payload,
-		func(r *http.Request) { r.Header.Set("X-Internal-Service-Token", h.internalServiceToken) })
+		func(r *http.Request) { internalauth.Set(r, h.jwtSecret) })
 }
 
 func (h *OrderHandler) callPayment(method, path string, payload interface{}) callResult {
@@ -204,9 +205,28 @@ func (h *OrderHandler) Checkout(c *gin.Context) {
 	}
 
 	// Mỗi khách chỉ giữ một đơn chờ thanh toán: tránh giữ hàng của người khác bằng nhiều đơn bỏ dở
+	// Khóa theo khách trong giao dịch: hai yêu cầu đặt hàng cùng lúc phải xếp hàng, không cùng lọt qua bước kiểm tra
+	expiresAt := time.Now().Add(h.paymentWindow)
+	order := models.Order{
+		UserID: userID, PaymentStatus: "UNPAID", Status: "PENDING",
+		ShippingAddress: req.ShippingAddress, PaymentExpiresAt: &expiresAt,
+	}
 	var open models.Order
-	if err := h.db.Where("user_id = ? AND payment_status = ? AND payment_expires_at > ?", userID, "UNPAID", time.Now()).
-		Order("created_at desc").First(&open).Error; err == nil {
+	err = h.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext(?))", userID.String()).Error; err != nil {
+			return err
+		}
+		found := tx.Where("user_id = ? AND payment_status = ? AND payment_expires_at > ?", userID, "UNPAID", time.Now()).
+			Order("created_at desc").Limit(1).Find(&open)
+		if found.Error != nil {
+			return found.Error
+		}
+		if found.RowsAffected > 0 {
+			return errPendingOrder
+		}
+		return tx.Create(&order).Error
+	})
+	if errors.Is(err, errPendingOrder) {
 		c.JSON(http.StatusConflict, response.APIResponse{
 			Success: false,
 			Error: &response.ErrorPayload{Code: "PENDING_ORDER_EXISTS", Message: "Bạn đang có một đơn chờ thanh toán. Hãy thanh toán hoặc hủy đơn đó trước.",
@@ -214,13 +234,7 @@ func (h *OrderHandler) Checkout(c *gin.Context) {
 		})
 		return
 	}
-
-	expiresAt := time.Now().Add(h.paymentWindow)
-	order := models.Order{
-		UserID: userID, PaymentStatus: "UNPAID", Status: "PENDING",
-		ShippingAddress: req.ShippingAddress, PaymentExpiresAt: &expiresAt,
-	}
-	if err := h.db.Create(&order).Error; err != nil {
+	if err != nil {
 		response.InternalError(c, "Không thể tạo đơn hàng")
 		return
 	}

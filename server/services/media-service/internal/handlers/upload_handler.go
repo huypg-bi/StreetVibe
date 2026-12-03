@@ -2,6 +2,8 @@ package handlers
 
 import (
 	"fmt"
+	"log"
+	"mime/multipart"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -9,6 +11,7 @@ import (
 	"time"
 
 	"streetvibe/media-service/internal/config"
+	"streetvibe/shared/cloudinary"
 	"streetvibe/shared/response"
 
 	"github.com/gin-gonic/gin"
@@ -16,7 +19,8 @@ import (
 )
 
 type UploadHandler struct {
-	cfg *config.Config
+	cfg   *config.Config
+	cloud *cloudinary.Client // nil: lưu trên đĩa
 }
 
 func NewUploadHandler(cfg *config.Config) *UploadHandler {
@@ -24,7 +28,14 @@ func NewUploadHandler(cfg *config.Config) *UploadHandler {
 	if err := os.MkdirAll(cfg.UploadDir, 0755); err != nil {
 		fmt.Printf("Warning: Could not create upload directory: %v\n", err)
 	}
-	return &UploadHandler{cfg: cfg}
+	cloud, err := cloudinary.Parse(cfg.CloudinaryURL, cfg.CloudinaryFolder)
+	if err != nil {
+		log.Fatalf("Cấu hình Cloudinary sai: %v", err)
+	}
+	if cloud != nil {
+		log.Printf("Ảnh upload được lưu trên Cloudinary (cloud %s, thư mục %s)", cloud.Cloud, cloud.Folder)
+	}
+	return &UploadHandler{cfg: cfg, cloud: cloud}
 }
 
 var allowedExtensions = map[string]bool{
@@ -33,6 +44,22 @@ var allowedExtensions = map[string]bool{
 	".png":  true,
 	".webp": true,
 	".gif":  true,
+}
+
+// store lưu một ảnh đã kiểm tra và trả về địa chỉ công khai.
+func (h *UploadHandler) store(c *gin.Context, file *multipart.FileHeader, fileName string) (string, error) {
+	if h.cloud == nil {
+		if err := c.SaveUploadedFile(file, filepath.Join(h.cfg.UploadDir, fileName)); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("%s/uploads/%s", h.cfg.PublicBaseURL, fileName), nil
+	}
+	opened, err := file.Open()
+	if err != nil {
+		return "", err
+	}
+	defer opened.Close()
+	return h.cloud.Upload(c.Request.Context(), fileName, opened)
 }
 
 func (h *UploadHandler) UploadSingle(c *gin.Context) {
@@ -58,15 +85,20 @@ func (h *UploadHandler) UploadSingle(c *gin.Context) {
 		return
 	}
 
-	fileName := fmt.Sprintf("%d-%s%s", time.Now().UnixNano(), uuid.New().String()[:8], ext)
-	dst := filepath.Join(h.cfg.UploadDir, fileName)
-
-	if err := c.SaveUploadedFile(file, dst); err != nil {
-		response.InternalError(c, "Lỗi khi lưu trữ file: "+err.Error())
+	ext, err = detectUpload(file)
+	if err != nil {
+		response.BadRequest(c, "File không phải ảnh hợp lệ (jpg, png, webp, gif)")
 		return
 	}
 
-	publicURL := fmt.Sprintf("%s/uploads/%s", h.cfg.PublicBaseURL, fileName)
+	fileName := fmt.Sprintf("%d-%s%s", time.Now().UnixNano(), uuid.New().String()[:8], ext)
+	publicURL, err := h.store(c, file, fileName)
+	if err != nil {
+		log.Printf("Lưu ảnh %s thất bại: %v", fileName, err)
+		response.InternalError(c, "Lỗi khi lưu trữ file")
+		return
+	}
+
 	response.Success(c, http.StatusOK, "Upload ảnh thành công", gin.H{
 		"url":       publicURL,
 		"file_name": fileName,
@@ -104,11 +136,16 @@ func (h *UploadHandler) UploadMultiple(c *gin.Context) {
 			continue
 		}
 
-		fileName := fmt.Sprintf("%d-%s%s", time.Now().UnixNano(), uuid.New().String()[:8], ext)
-		dst := filepath.Join(h.cfg.UploadDir, fileName)
+		ext, err := detectUpload(file)
+		if err != nil {
+			continue
+		}
 
-		if err := c.SaveUploadedFile(file, dst); err == nil {
-			urls = append(urls, fmt.Sprintf("%s/uploads/%s", h.cfg.PublicBaseURL, fileName))
+		fileName := fmt.Sprintf("%d-%s%s", time.Now().UnixNano(), uuid.New().String()[:8], ext)
+		if publicURL, err := h.store(c, file, fileName); err == nil {
+			urls = append(urls, publicURL)
+		} else {
+			log.Printf("Lưu ảnh %s thất bại: %v", fileName, err)
 		}
 	}
 

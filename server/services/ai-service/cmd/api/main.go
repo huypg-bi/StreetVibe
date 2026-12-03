@@ -3,6 +3,7 @@ package main
 import (
 	"log"
 	"net/http"
+	"os"
 
 	"streetvibe/ai-service/internal/ai"
 	"streetvibe/ai-service/internal/config"
@@ -12,12 +13,14 @@ import (
 	"streetvibe/ai-service/internal/middleware"
 	"streetvibe/shared/aiapi"
 	"streetvibe/shared/response"
+	"streetvibe/shared/secureconfig"
 
 	"github.com/gin-gonic/gin"
 )
 
 func main() {
 	cfg := config.LoadConfig()
+	secureconfig.MustBeSafe(cfg.Environment, cfg.JWTSecret, cfg.DBPassword)
 
 	// Không có database thì không giới hạn được lượt và ngân sách, nên dừng để Docker khởi động lại
 	db, err := database.ConnectDB(cfg)
@@ -65,7 +68,7 @@ func main() {
 	internal.POST(aiapi.ModerationDecisionPath, moderationHandler.Decision)
 
 	log.Printf("AI Service is running on port :%s\n", cfg.Port)
-	if err := r.Run(":" + cfg.Port); err != nil {
+	if err := r.Run(os.Getenv("BIND_HOST") + ":" + cfg.Port); err != nil {
 		log.Fatalf("Server failed to start: %v", err)
 	}
 }

@@ -1,0 +1,2 @@
+# Script chạy trong Linux phải giữ xuống dòng kiểu LF
+*.sh text eol=lf

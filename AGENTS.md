@@ -139,3 +139,28 @@ Tài khoản payOS dùng dịch vụ **Thu – nhận tiền không qua trung gi
 * Mọi đường dẫn có `/internal/` bị Gateway chặn; service gọi nhau bằng token nội bộ (`shared/internalauth` giữa payment ↔ customer, token chung giữa customer ↔ product).
 * `orderCode` của payOS là số nguyên duy nhất, không dùng UUID đơn hàng.
 * Đơn đã trả tiền nhưng bị đóng (hoặc sai số tiền) được đánh dấu `REFUND_REQUIRED` để admin hoàn tiền thủ công rồi ghi nhận `REFUNDED`.
+
+---
+
+## 🛡️ 8. Bảo Mật & Vận Hành
+
+* **Gọi nội bộ giữa các service:** luôn dùng `shared/internalauth` (`Set` / `Valid`), không gửi `JWT_SECRET` nguyên văn.
+* **`ENV=production`:** service từ chối khởi động nếu `JWT_SECRET` là khóa mặc định hoặc ngắn hơn 32 ký tự, hoặc `DB_PASSWORD` còn mặc định (`shared/secureconfig`).
+* **CORS:** `ALLOWED_ORIGINS` (danh sách domain cách nhau bằng dấu phẩy), mặc định `*` khi dev.
+* **Đăng nhập:** sai 5 lần / 15 phút cho một email từ một IP (30 lần cho cả IP) thì trả 429. Mật khẩu mới tối thiểu 8 ký tự; mật khẩu cũ ngắn hơn vẫn đăng nhập được.
+* **Upload ảnh:** Media Service kiểm nội dung file, không chỉ đuôi file.
+* **ngrok trong Docker (chỉ khi chạy local):** điền `NGROK_AUTHTOKEN`, `NGROK_DOMAIN` và `COMPOSE_PROFILES=tunnel` trong `server/.env` rồi `docker compose up -d`. Không chạy song song với ngrok ngoài PowerShell (trùng domain).
+* **Sao lưu database:** `powershell -ExecutionPolicy Bypass -File server\scripts\backup-db.ps1` (lưu vào `server/backups/`, không commit).
+* **Việc còn lại khi deploy:** đặt `ENV`, `JWT_SECRET`, mật khẩu DB, `PUBLIC_BASE_URL`, `FRONTEND_URL`, `ALLOWED_ORIGINS`, `PAYOS_WEBHOOK_URL`, `VITE_API_BASE_URL`; cấu hình host frontend (SPA fallback); tạo tài khoản admin ngay sau khi deploy.
+
+---
+
+## 🚀 9. Deploy (Vercel + Render + Neon + Cloudinary)
+
+* **Frontend (Vercel):** Root Directory `client`, biến `VITE_API_BASE_URL=https://<backend>.onrender.com/api/v1`. `client/vercel.json` rewrite mọi đường dẫn về `index.html`.
+* **Backend (Render, 1 web service):** Root Directory `server`, dùng `server/Dockerfile` (gộp 7 service, `server/deploy/start.sh`; chỉ Gateway mở ra ngoài). `docker-compose.yml` và Dockerfile từng service chỉ dùng cho local. Thêm service hoặc biến môi trường mới thì phải cập nhật cả `start.sh`.
+* **Database (Neon):** 5 database trong một project, `DB_SSLMODE=require`, kết nối thẳng (không pooler).
+* **Ảnh:** có `CLOUDINARY_URL` thì Media Service lưu lên Cloudinary (thư mục `streetvibe`), không có thì lưu đĩa. Product Service chỉ tải ảnh Cloudinary thuộc đúng cloud và thư mục này khi AI duyệt (`shared/cloudinary`).
+* **Chuyển dữ liệu:** `python server/deploy/migrate_to_cloud.py [--check|--overwrite|--env-only]`, đọc `server/.env.deploy`, sinh `server/.env.render` (cả hai không commit).
+* **Webhook payOS:** trên Render tự đăng ký theo `RENDER_EXTERNAL_URL`. Kênh payOS chỉ có một webhook, nên sau khi deploy phải bỏ `PAYOS_WEBHOOK_URL` và `COMPOSE_PROFILES` trong `server/.env` ở local, nếu không local sẽ ghi đè.
+

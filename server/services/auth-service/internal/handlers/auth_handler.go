@@ -2,11 +2,14 @@ package handlers
 
 import (
 	"errors"
+	"fmt"
+	"math"
 	"net/http"
 	"strconv"
 
 	"streetvibe/auth-service/internal/models"
 	"streetvibe/auth-service/internal/services"
+	"streetvibe/shared/clientip"
 	"streetvibe/shared/response"
 
 	"github.com/gin-gonic/gin"
@@ -14,16 +17,18 @@ import (
 
 type AuthHandler struct {
 	authService services.AuthService
+	secret      string // để đọc IP thật do API Gateway ký
+	limiter     *loginLimiter
 }
 
-func NewAuthHandler(authService services.AuthService) *AuthHandler {
-	return &AuthHandler{authService: authService}
+func NewAuthHandler(authService services.AuthService, secret string) *AuthHandler {
+	return &AuthHandler{authService: authService, secret: secret, limiter: newLoginLimiter()}
 }
 
 type RegisterRequest struct {
 	Name              string `json:"name" binding:"required,min=2,max=100"`
 	Email             string `json:"email" binding:"required,email"`
-	Password          string `json:"password" binding:"required,min=6"`
+	Password          string `json:"password" binding:"required,min=8"`
 	SupplierRequested bool   `json:"supplier_request"`
 }
 
@@ -43,7 +48,7 @@ type UpdateRoleRequest struct {
 type AdminCreateUserRequest struct {
 	Name     string `json:"name" binding:"required,min=2,max=100"`
 	Email    string `json:"email" binding:"required,email"`
-	Password string `json:"password" binding:"required,min=6"`
+	Password string `json:"password" binding:"required,min=8"`
 	Role     string `json:"role" binding:"required,oneof=admin customer supplier"`
 }
 
@@ -74,15 +79,26 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 
+	ip := clientip.From(c.Request, h.secret)
+	if wait := h.limiter.attempt(req.Email, ip); wait > 0 {
+		minutes := int(math.Ceil(wait.Minutes()))
+		c.Header("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
+		response.Error(c, http.StatusTooManyRequests, "TOO_MANY_ATTEMPTS",
+			fmt.Sprintf("Bạn đã đăng nhập sai quá nhiều lần. Vui lòng thử lại sau %d phút.", minutes))
+		return
+	}
+
 	result, err := h.authService.Login(req.Email, req.Password)
 	if err != nil {
 		if errors.Is(err, services.ErrInvalidCredentials) {
 			response.Unauthorized(c, "Email hoặc mật khẩu không chính xác")
 			return
 		}
+		h.limiter.release(req.Email, ip)
 		response.InternalError(c, "Lỗi khi đăng nhập")
 		return
 	}
+	h.limiter.success(req.Email, ip)
 
 	response.Success(c, http.StatusOK, "Đăng nhập thành công", result)
 }
@@ -137,7 +153,7 @@ type UpdateProfileRequest struct {
 
 type UpdatePasswordRequest struct {
 	CurrentPassword string `json:"current_password" binding:"required"`
-	NewPassword     string `json:"new_password" binding:"required,min=6"`
+	NewPassword     string `json:"new_password" binding:"required,min=8"`
 }
 
 func (h *AuthHandler) UpdateMe(c *gin.Context) {

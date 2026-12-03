@@ -17,6 +17,9 @@ server/**/tmp/
 server/**/uploads/*
 !server/**/uploads/.gitkeep
 server/**/.env
+# Khóa dùng khi deploy (Neon, Cloudinary, biến môi trường Render)
+server/.env.deploy
+server/.env.render
 *.exe
 *.exe~
 *.dll
@@ -33,3 +36,6 @@ server/**/.env
 *.njsproj
 *.sln
 *.sw?
+
+# Ban sao luu database (chua du lieu nguoi dung)
+server/backups/

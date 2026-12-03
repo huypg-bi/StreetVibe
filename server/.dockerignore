@@ -1,0 +1,9 @@
+# Không đưa khóa, bản sao lưu và ảnh upload vào image
+.env
+.env.*
+**/.env
+**/.env.*
+backups
+services/media-service/uploads
+**/tmp
+**/bin

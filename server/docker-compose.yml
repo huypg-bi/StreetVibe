@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   postgres:
     image: postgres:16-alpine
@@ -37,6 +35,7 @@ services:
       DB_PASSWORD: ${POSTGRES_PASSWORD:-postgrespassword}
       DB_NAME: auth_db
       JWT_SECRET: ${JWT_SECRET:-super-secret-streetvibe-jwt-key-2026}
+      ENV: ${ENV:-development}
     # Không mở cổng ra máy ngoài: mọi yêu cầu đi qua API Gateway
     depends_on:
       postgres:
@@ -58,9 +57,11 @@ services:
       DB_PASSWORD: ${POSTGRES_PASSWORD:-postgrespassword}
       DB_NAME: product_db
       JWT_SECRET: ${JWT_SECRET:-super-secret-streetvibe-jwt-key-2026}
+      ENV: ${ENV:-development}
       AI_SERVICE_URL: http://ai-service:8085
       MEDIA_SERVICE_URL: http://media-service:8084
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+      CLOUDINARY_URL: ${CLOUDINARY_URL:-}
     # Không mở cổng ra máy ngoài: mọi yêu cầu đi qua API Gateway
     depends_on:
       postgres:
@@ -83,6 +84,7 @@ services:
       DB_PASSWORD: ${POSTGRES_PASSWORD:-postgrespassword}
       DB_NAME: ai_db
       JWT_SECRET: ${JWT_SECRET:-super-secret-streetvibe-jwt-key-2026}
+      ENV: ${ENV:-development}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-20b}
     depends_on:
@@ -105,6 +107,7 @@ services:
       DB_PASSWORD: ${POSTGRES_PASSWORD:-postgrespassword}
       DB_NAME: customer_db
       JWT_SECRET: ${JWT_SECRET:-super-secret-streetvibe-jwt-key-2026}
+      ENV: ${ENV:-development}
       PRODUCT_SERVICE_URL: http://product-service:${PRODUCT_SERVICE_PORT:-8082}
       PAYMENT_SERVICE_URL: http://payment-service:8086
     # Không mở cổng ra máy ngoài: mọi yêu cầu đi qua API Gateway
@@ -129,6 +132,7 @@ services:
       DB_PASSWORD: ${POSTGRES_PASSWORD:-postgrespassword}
       DB_NAME: payment_db
       JWT_SECRET: ${JWT_SECRET:-super-secret-streetvibe-jwt-key-2026}
+      ENV: ${ENV:-development}
       CUSTOMER_SERVICE_URL: http://customer-service:${CUSTOMER_SERVICE_PORT:-8083}
       PAYOS_CLIENT_ID: ${PAYOS_CLIENT_ID:-}
       PAYOS_API_KEY: ${PAYOS_API_KEY:-}
@@ -152,8 +156,10 @@ services:
     environment:
       PORT: ${MEDIA_SERVICE_PORT:-8084}
       UPLOAD_DIR: /app/uploads
+      CLOUDINARY_URL: ${CLOUDINARY_URL:-}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
       JWT_SECRET: ${JWT_SECRET:-super-secret-streetvibe-jwt-key-2026}
+      ENV: ${ENV:-development}
     volumes:
       - ./services/media-service/uploads:/app/uploads
     # Không mở cổng ra máy ngoài: mọi yêu cầu đi qua API Gateway
@@ -169,12 +175,15 @@ services:
     environment:
       PORT: ${GATEWAY_PORT:-8080}
       JWT_SECRET: ${JWT_SECRET:-super-secret-streetvibe-jwt-key-2026}
+      ENV: ${ENV:-development}
       AUTH_SERVICE_URL: http://auth-service:${AUTH_SERVICE_PORT:-8081}
       PRODUCT_SERVICE_URL: http://product-service:${PRODUCT_SERVICE_PORT:-8082}
       CUSTOMER_SERVICE_URL: http://customer-service:${CUSTOMER_SERVICE_PORT:-8083}
       MEDIA_SERVICE_URL: http://media-service:${MEDIA_SERVICE_PORT:-8084}
       AI_SERVICE_URL: http://ai-service:8085
       PAYMENT_SERVICE_URL: http://payment-service:8086
+      # Domain frontend được phép gọi API, cách nhau bằng dấu phẩy
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-*}
     ports:
       - "${GATEWAY_PORT:-8080}:${GATEWAY_PORT:-8080}"
     depends_on:
@@ -184,6 +193,24 @@ services:
       - payment-service
       - media-service
       - ai-service
+    networks:
+      - streetvibe-network
+
+  # Tunnel public để payOS gọi webhook vào máy local. Chỉ chạy khi bật profile "tunnel"
+  # (đặt COMPOSE_PROFILES=tunnel trong server/.env). Lên server có domain thật thì không cần.
+  ngrok:
+    container_name: streetvibe-ngrok
+    image: ngrok/ngrok:3
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: ["http", "--url=${NGROK_DOMAIN:-}", "api-gateway:${GATEWAY_PORT:-8080}"]
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:-}
+    # Trang xem request đi qua tunnel: http://localhost:4041
+    ports:
+      - "127.0.0.1:${NGROK_INSPECT_PORT:-4041}:4040"
+    depends_on:
+      - api-gateway
     networks:
       - streetvibe-network
 

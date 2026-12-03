@@ -3,6 +3,7 @@ package main
 import (
 	"log"
 	"net/http"
+	"os"
 
 	"streetvibe/auth-service/internal/config"
 	"streetvibe/auth-service/internal/database"
@@ -12,16 +13,21 @@ import (
 	"streetvibe/auth-service/internal/services"
 	"streetvibe/shared/identity"
 	"streetvibe/shared/response"
+	"streetvibe/shared/secureconfig"
 
 	"github.com/gin-gonic/gin"
 )
 
 func main() {
 	cfg := config.LoadConfig()
+	secureconfig.MustBeSafe(cfg.Environment, cfg.JWTSecret, cfg.DBPassword)
 
 	// Connect Database
 	db, err := database.ConnectDB(cfg)
 	if err != nil {
+		if cfg.Environment == "production" {
+			log.Fatalf("Không kết nối được database: %v", err)
+		}
 		log.Printf("Cảnh báo: Chưa kết nối được Database (hãy đảm bảo Docker Postgres đang chạy): %v\n", err)
 	}
 
@@ -30,7 +36,7 @@ func main() {
 	if db != nil {
 		userRepo := repositories.NewUserRepository(db)
 		authService := services.NewAuthService(userRepo, cfg)
-		authHandler = handlers.NewAuthHandler(authService)
+		authHandler = handlers.NewAuthHandler(authService, cfg.JWTSecret)
 	}
 
 	// Router
@@ -77,7 +83,7 @@ func main() {
 	}
 
 	log.Printf("Auth Service is running on port :%s\n", cfg.Port)
-	if err := r.Run(":" + cfg.Port); err != nil {
+	if err := r.Run(os.Getenv("BIND_HOST") + ":" + cfg.Port); err != nil {
 		log.Fatalf("Server failed to start: %v", err)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"os"
 
 	"streetvibe/product-service/internal/aiclient"
 	"streetvibe/product-service/internal/config"
@@ -12,18 +13,24 @@ import (
 	"streetvibe/product-service/internal/middleware"
 	"streetvibe/product-service/internal/repositories"
 	"streetvibe/product-service/internal/services"
+	"streetvibe/shared/cloudinary"
 	"streetvibe/shared/identity"
 	"streetvibe/shared/response"
+	"streetvibe/shared/secureconfig"
 
 	"github.com/gin-gonic/gin"
 )
 
 func main() {
 	cfg := config.LoadConfig()
+	secureconfig.MustBeSafe(cfg.Environment, cfg.JWTSecret, cfg.DBPassword)
 
 	// Connect Database
 	db, err := database.ConnectDB(cfg)
 	if err != nil {
+		if cfg.Environment == "production" {
+			log.Fatalf("Không kết nối được database: %v", err)
+		}
 		log.Printf("Cảnh báo: Chưa kết nối được Database (hãy đảm bảo Docker Postgres đang chạy): %v\n", err)
 	}
 
@@ -50,7 +57,11 @@ func main() {
 		if parsed, err := url.Parse(cfg.PublicBaseURL); err == nil {
 			publicHost = parsed.Host
 		}
-		moderationHandler = handlers.NewModerationHandler(db, aiService, cfg.MediaServiceURL, []string{publicHost, "localhost:8080"}, cfg.JWTSecret)
+		cloud, err := cloudinary.Parse(cfg.CloudinaryURL, cfg.CloudinaryFolder)
+		if err != nil {
+			log.Fatalf("Cấu hình Cloudinary sai: %v", err)
+		}
+		moderationHandler = handlers.NewModerationHandler(db, aiService, cfg.MediaServiceURL, []string{publicHost, "localhost:8080"}, cloud, cfg.JWTSecret)
 	}
 
 	// Router
@@ -166,7 +177,7 @@ func main() {
 	}
 
 	log.Printf("Product Service is running on port :%s\n", cfg.Port)
-	if err := r.Run(":" + cfg.Port); err != nil {
+	if err := r.Run(os.Getenv("BIND_HOST") + ":" + cfg.Port); err != nil {
 		log.Fatalf("Server failed to start: %v", err)
 	}
 }

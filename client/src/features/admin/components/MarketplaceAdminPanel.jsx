@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import AdminModal from "./AdminModal";
 import AdminOrdersPanel from "./AdminOrdersPanel";
+import "../styles/adminOrders.css";
 import AdminPayoutsPanel from "./AdminPayoutsPanel";
 import ModerationSection from "./ModerationSection";
 import PaginatedList from "../../../shared/components/PaginatedList";
@@ -123,6 +124,8 @@ export default function MarketplaceAdminPanel({ mode = "supplier" }) {
         return succeeded;
     };
 
+    const refundDue = (orders || []).filter((order) => order.payment_status === "REFUND_REQUIRED").length;
+
     return (
         <div className="marketplace-admin-panel">
             {mode === "supplier" && (
@@ -130,6 +133,7 @@ export default function MarketplaceAdminPanel({ mode = "supplier" }) {
                     {["suppliers", "products", "orders", "payouts", "marketing"].map((item) => (
                         <button key={item} type="button" className={tab === item ? "active" : ""} onClick={() => setTab(item)}>
                             [{item.toUpperCase()}]
+                            {item === "orders" && refundDue > 0 && <span className="admin-orders-tab-count">{refundDue}</span>}
                         </button>
                     ))}
                 </div>

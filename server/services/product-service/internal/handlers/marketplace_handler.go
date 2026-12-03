@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"streetvibe/product-service/internal/models"
+	"streetvibe/shared/internalauth"
 	"streetvibe/shared/response"
 
 	"github.com/gin-gonic/gin"
@@ -10,16 +11,16 @@ import (
 )
 
 type MarketplaceHandler struct {
-	db           *gorm.DB
-	serviceToken string
+	db     *gorm.DB
+	secret string
 }
 
-func NewMarketplaceHandler(db *gorm.DB, serviceToken string) *MarketplaceHandler {
-	return &MarketplaceHandler{db: db, serviceToken: serviceToken}
+func NewMarketplaceHandler(db *gorm.DB, secret string) *MarketplaceHandler {
+	return &MarketplaceHandler{db: db, secret: secret}
 }
 
 func (h *MarketplaceHandler) requireInternal(c *gin.Context) bool {
-	if h.serviceToken != "" && c.GetHeader("X-Internal-Service-Token") == h.serviceToken {
+	if h.secret != "" && internalauth.Valid(c.Request, h.secret) {
 		return true
 	}
 	response.Forbidden(c, "Yêu cầu nội bộ không hợp lệ")

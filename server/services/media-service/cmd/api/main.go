@@ -3,18 +3,21 @@ package main
 import (
 	"log"
 	"net/http"
+	"os"
 
 	"streetvibe/media-service/internal/config"
 	"streetvibe/media-service/internal/handlers"
 	"streetvibe/media-service/internal/middleware"
 	"streetvibe/shared/identity"
 	"streetvibe/shared/response"
+	"streetvibe/shared/secureconfig"
 
 	"github.com/gin-gonic/gin"
 )
 
 func main() {
 	cfg := config.LoadConfig()
+	secureconfig.MustBeSafe(cfg.Environment, cfg.JWTSecret, "")
 
 	r := gin.Default()
 	// Phải đứng trước mọi route: không tin header danh tính do bên ngoài gửi
@@ -42,7 +45,7 @@ func main() {
 	}
 
 	log.Printf("Media Service is running on port :%s\n", cfg.Port)
-	if err := r.Run(":" + cfg.Port); err != nil {
+	if err := r.Run(os.Getenv("BIND_HOST") + ":" + cfg.Port); err != nil {
 		log.Fatalf("Server failed to start: %v", err)
 	}
 }

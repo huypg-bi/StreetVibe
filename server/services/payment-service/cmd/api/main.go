@@ -3,6 +3,7 @@ package main
 import (
 	"log"
 	"net/http"
+	"os"
 	"time"
 
 	"streetvibe/payment-service/internal/config"
@@ -11,12 +12,14 @@ import (
 	"streetvibe/payment-service/internal/payos"
 	"streetvibe/shared/identity"
 	"streetvibe/shared/response"
+	"streetvibe/shared/secureconfig"
 
 	"github.com/gin-gonic/gin"
 )
 
 func main() {
 	cfg := config.LoadConfig()
+	secureconfig.MustBeSafe(cfg.Environment, cfg.JWTSecret, cfg.DBPassword)
 
 	db, err := database.ConnectDB(cfg)
 	if err != nil {
@@ -54,7 +57,7 @@ func main() {
 	}
 
 	log.Printf("Payment Service is running on port :%s\n", cfg.Port)
-	if err := r.Run(":" + cfg.Port); err != nil {
+	if err := r.Run(os.Getenv("BIND_HOST") + ":" + cfg.Port); err != nil {
 		log.Fatalf("Server failed to start: %v", err)
 	}
 }

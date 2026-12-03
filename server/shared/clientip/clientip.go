@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"net"
 	"net/http"
+	"strings"
 )
 
 const (
@@ -31,8 +32,15 @@ func remoteHost(r *http.Request) string {
 }
 
 // Set dùng ở Gateway: ghi đè mọi giá trị client tự gửi.
-func Set(r *http.Request, secret string) {
+// proxyHeader là header chứa IP khách do proxy phía trước ghi (ví dụ CF-Connecting-IP trên Render);
+// để rỗng khi Gateway nhận kết nối trực tiếp, vì lúc đó client tự đặt header nào cũng được.
+func Set(r *http.Request, secret, proxyHeader string) {
 	ip := remoteHost(r)
+	if proxyHeader != "" {
+		if forwarded := net.ParseIP(strings.TrimSpace(r.Header.Get(proxyHeader))); forwarded != nil {
+			ip = forwarded.String()
+		}
+	}
 	r.Header.Set(header, ip)
 	r.Header.Set(signatureHeader, sign(secret, ip))
 }

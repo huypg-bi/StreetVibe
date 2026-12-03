@@ -105,6 +105,16 @@ func (h *MarketplaceHandler) InternalConfirmReceived(c *gin.Context) {
 		response.BadRequest(c, "Thiếu mã đơn", err.Error())
 		return
 	}
+	// Đơn chỉ gồm hàng không gắn nhà cung cấp thì không có SubOrder: khách xác nhận là hoàn tất
+	var total int64
+	if err := h.db.Model(&models.SubOrder{}).Where("order_id = ?", req.OrderID).Count(&total).Error; err != nil {
+		response.InternalError(c, "Không thể xác nhận đã nhận hàng")
+		return
+	}
+	if total == 0 {
+		response.Success(c, http.StatusOK, "Đã xác nhận nhận hàng", gin.H{"completed": 0, "remaining": 0})
+		return
+	}
 	var completed int64
 	var remaining int64
 	err := h.db.Transaction(func(tx *gorm.DB) error {

@@ -32,9 +32,18 @@ export default function AdminOrdersPanel({ orders, onRefund }) {
         return safeOrders.filter(test);
     }, [safeOrders, filter]);
 
+    const refundDue = safeOrders.filter((o) => o.payment_status === "REFUND_REQUIRED").length;
+
     return (
         <section className="admin-orders">
             <h2 className="admin-orders-title">Đơn hàng // {safeOrders.length} đơn</h2>
+            {refundDue > 0 && (
+                <div className="admin-orders-alert" role="alert">
+                    <span>[CẦN HOÀN TIỀN] // {refundDue} đơn đã nhận tiền nhưng không thực hiện được. Hãy chuyển khoản trả khách rồi bấm "ĐÃ HOÀN TIỀN".</span>
+                    <button type="button" onClick={() => setFilter("REFUND")}>XEM ĐƠN</button>
+                </div>
+            )}
+
             <div className="admin-orders-filters">
                 {FILTERS.map(([key, label]) => (
                     <button

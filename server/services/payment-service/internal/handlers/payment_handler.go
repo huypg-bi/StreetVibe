@@ -301,12 +301,13 @@ func (h *PaymentHandler) RegisterWebhook() {
 		return
 	}
 	var err error
-	for attempt := 1; attempt <= 4; attempt++ {
+	// Lúc mới deploy, địa chỉ public có thể chưa trỏ tới bản mới: thử lại đủ lâu (khoảng 4 phút)
+	for attempt := 1; attempt <= 10; attempt++ {
 		if err = h.payos.ConfirmWebhook(h.cfg.PayOSWebhookURL); err == nil {
 			log.Printf("Đã đăng ký webhook payOS: %s", h.cfg.PayOSWebhookURL)
 			return
 		}
-		time.Sleep(time.Duration(attempt*5) * time.Second)
+		time.Sleep(time.Duration(min(attempt*5, 30)) * time.Second)
 	}
 	log.Printf("Đăng ký webhook payOS thất bại (kiểm tra tunnel còn chạy và URL truy cập được): %v", err)
 }

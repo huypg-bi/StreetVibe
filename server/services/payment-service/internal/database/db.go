@@ -47,10 +47,14 @@ func ensureDatabase(cfg *config.Config) error {
 }
 
 func ConnectDB(cfg *config.Config) (*gorm.DB, error) {
-	if err := ensureDatabase(cfg); err != nil {
-		return nil, fmt.Errorf("failed to prepare database: %w", err)
-	}
+	// Database đã có thì dùng luôn; chỉ khi không mở được mới thử tạo (dịch vụ Postgres thuê ngoài có thể không cho tạo)
 	db, err := open(cfg, cfg.DBName, logger.Warn)
+	if err != nil {
+		if prepareErr := ensureDatabase(cfg); prepareErr != nil {
+			return nil, fmt.Errorf("failed to prepare database: %w", prepareErr)
+		}
+		db, err = open(cfg, cfg.DBName, logger.Warn)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to database: %w", err)
 	}

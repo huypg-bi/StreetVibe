@@ -17,6 +17,7 @@ import (
 	"streetvibe/product-service/internal/moderation"
 	"streetvibe/shared/aiapi"
 	"streetvibe/shared/clientip"
+	"streetvibe/shared/cloudinary"
 	"streetvibe/shared/response"
 
 	"github.com/gin-gonic/gin"
@@ -68,6 +69,7 @@ type ModerationHandler struct {
 	ai          *aiclient.Client
 	mediaURL    string
 	publicHosts []string
+	cloud       *cloudinary.Client
 	secret      string
 
 	mu     sync.Mutex
@@ -75,8 +77,8 @@ type ModerationHandler struct {
 	cancel context.CancelFunc
 }
 
-func NewModerationHandler(db *gorm.DB, ai *aiclient.Client, mediaURL string, publicHosts []string, secret string) *ModerationHandler {
-	return &ModerationHandler{db: db, ai: ai, mediaURL: strings.TrimRight(mediaURL, "/"), publicHosts: publicHosts, secret: secret}
+func NewModerationHandler(db *gorm.DB, ai *aiclient.Client, mediaURL string, publicHosts []string, cloud *cloudinary.Client, secret string) *ModerationHandler {
+	return &ModerationHandler{db: db, ai: ai, mediaURL: strings.TrimRight(mediaURL, "/"), publicHosts: publicHosts, cloud: cloud, secret: secret}
 }
 
 // snapshot trả bản sao để trả về trong khi đợt duyệt vẫn đang ghi.
@@ -228,16 +230,16 @@ func (h *ModerationHandler) check(ctx context.Context, product models.Product, c
 	}
 	var images [][]byte
 	for _, url := range moderation.ImageURLs(product) {
-		name, ok := moderation.UploadFileName(url, h.publicHosts)
+		source, ok := h.imageSource(url)
 		if !ok {
 			return finish(false, false, []string{externalImageNotice}, reviewerRule)
 		}
-		data, status, err := h.download(ctx, name)
+		data, status, err := h.download(ctx, source)
 		if status == http.StatusNotFound {
 			return finish(false, false, []string{"Ảnh không đạt: có ảnh bị mất trên hệ thống"}, reviewerRule)
 		}
 		if err != nil {
-			log.Printf("Moderation: không tải được ảnh %s: %v", name, err)
+			log.Printf("Moderation: không tải được ảnh %s: %v", source, err)
 			return skip("Không tải được ảnh từ Media Service", false)
 		}
 		images = append(images, data)
@@ -285,10 +287,21 @@ func (h *ModerationHandler) check(ctx context.Context, product models.Product, c
 	}
 }
 
-func (h *ModerationHandler) download(ctx context.Context, name string) ([]byte, int, error) {
+// imageSource trả về địa chỉ server được phép tải: ảnh trên Cloudinary của dự án, hoặc file trong Media Service.
+func (h *ModerationHandler) imageSource(raw string) (string, bool) {
+	if h.cloud.Owns(raw) {
+		return raw, true
+	}
+	if name, ok := moderation.UploadFileName(raw, h.publicHosts); ok {
+		return h.mediaURL + "/uploads/" + name, true
+	}
+	return "", false
+}
+
+func (h *ModerationHandler) download(ctx context.Context, source string) ([]byte, int, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, h.mediaURL+"/uploads/"+name, nil)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, source, nil)
 	if err != nil {
 		return nil, 0, err
 	}

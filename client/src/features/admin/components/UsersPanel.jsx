@@ -397,7 +397,8 @@ export default function UsersPanel() {
                                 <input
                                     type="password"
                                     required
-                                    placeholder="Ít nhất 6 ký tự"
+                                    minLength={8}
+                                    placeholder="Ít nhất 8 ký tự"
                                     value={formData.password}
                                     onChange={(e) =>
                                         setFormData({ ...formData, password: e.target.value })

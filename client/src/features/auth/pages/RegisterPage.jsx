@@ -16,6 +16,10 @@ export default function RegisterPage() {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (password.length < 8) {
+            toast.error("Mật khẩu cần ít nhất 8 ký tự!");
+            return;
+        }
         if (password !== confirmPassword) {
             toast.error("Mật khẩu xác nhận không khớp!");
             return;
@@ -98,7 +102,8 @@ export default function RegisterPage() {
                                     <input
                                         type="password"
                                         id="register-password"
-                                        placeholder="Create a password"
+                                        placeholder="Create a password (min. 8 characters)"
+                                        minLength={8}
                                         autoComplete="new-password"
                                         value={password}
                                         onChange={(e) => setPassword(e.target.value)}

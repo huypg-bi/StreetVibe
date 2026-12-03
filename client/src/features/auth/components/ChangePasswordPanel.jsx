@@ -3,7 +3,7 @@ import { updateMyPassword } from "../api/authApi";
 import { getErrorMessage, toast } from "../../../shared/utils/toast";
 import "../styles/changePassword.css";
 
-const MIN_LENGTH = 6; // khớp với kiểm tra ở Auth Service
+const MIN_LENGTH = 8; // khớp với kiểm tra ở Auth Service
 const EMPTY = { current: "", next: "", confirm: "" };
 
 const FIELDS = [
